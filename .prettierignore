@@ -1,0 +1,5 @@
+vendor/
+node_modules/
+*.php
+tools/phpqrcode/
+view/dompdf/

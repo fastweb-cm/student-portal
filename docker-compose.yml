@@ -1,0 +1,97 @@
+services:
+  # ---------------------------------------------------------------------------
+  # Application Server Engine (PHP 8.1 Apache)
+  # ---------------------------------------------------------------------------
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: studentsportal__web_app
+    restart: always
+    ports:
+      - "${APACHE_HOST_PORT}:80"
+    volumes:
+      # Mounts your workspace directly into Apache root for immediate hot-reloading
+      - ./:/var/www/html
+      # MOUNT PHP INI OVERRIDE
+      - ./php.ini:/usr/local/etc/php/php.ini
+      # CHANGE THIS LINE: Use a managed named volume instead of a host bind path
+      - studentsportal__php_sessions:/var/lib/php/sessions
+    environment:
+      - DB_HOST=db
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_PORT=${DB_PORT}
+    networks:
+      - studentsportal__network
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------------------
+  # Relational Database Storage Engine (MySQL)
+  # ---------------------------------------------------------------------------
+  db:
+    image: "mysql:8.4"
+    container_name: studentsportal__mysql_db
+    restart: always
+    ports:
+      - "${MYSQL_HOST_PORT}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: 123456
+      MYSQL_DATABASE: studentsportal
+    # Appends the flag to the native docker-entrypoint without replacing it
+    command: ["mysqld", "--sql-mode=NO_ENGINE_SUBSTITUTION"]
+    volumes:
+      - studentsportal__db_data:/var/lib/mysql
+      # Automatically executes your database initialization schema on first startup
+      - ./initdb.sql:/docker-entrypoint-initdb.d/initdb.sql
+    networks:
+      - studentsportal__network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "root",
+          "-p123456",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ---------------------------------------------------------------------------
+  # Database Administration Console (phpMyAdmin)
+  # ---------------------------------------------------------------------------
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: studentsportal__pma_console
+    restart: always
+    ports:
+      - "${PHPMYADMIN_HOST_PORT}:80"
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      MYSQL_ROOT_PASSWORD: 123456
+      UPLOAD_LIMIT: 64M
+    networks:
+      - studentsportal__network
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  studentsportal__network:
+    driver: bridge
+
+volumes:
+  studentsportal__db_data:
+    driver: local
+  studentsportal__php_sessions:
+    driver: local

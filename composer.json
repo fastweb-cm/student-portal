@@ -1,0 +1,18 @@
+{
+    "name": "root/html",
+    "description": "Student Portal web application for results, transcripts, PDF downloads, and resit exam applications.",
+    "require": {
+        "php": "^8.1",
+        "dompdf/dompdf": "^3.0",
+        "phpmailer/phpmailer": "^7.1",
+        "vlucas/phpdotenv": "^5.6"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.66"
+    },
+    "scripts": {
+        "format": "php-cs-fixer fix",
+        "lint": "php-cs-fixer fix --dry-run --diff",
+        "audit": "composer audit"
+    }
+}

@@ -1,0 +1,86 @@
+<?php
+
+session_start();
+if (empty($_SESSION['aid'])) {
+    header("location:../index.php?msg=Session Expired, or Permission denied");
+    exit;
+}
+include("../model/rcs_config.php");
+unset($_SESSION['error']);
+unset($_SESSION['errorrecord']);
+if (isset($_POST['btnUploadRestrictedStudents'])) {
+    if ($_FILES['restrictedstudentscsv']['type'] != 'text/csv') {
+        header("location:../admin.home.php?m=restricted&emsg=File type must be .CSV");
+        exit;
+    }
+    $skipexisting = $_POST['skipexisting']; //don't modify existing
+
+    $handle = fopen($_FILES['restrictedstudentscsv']['tmp_name'], "r");
+
+    $headers = fgetcsv($handle, 1000, ",");
+
+    $sn = 0;
+    $updated = 0;
+    $inserted = 0;
+    $skipped = 0;
+    $founderrors = 0;
+    $unmodified = 0;
+    while (($data = fgetcsv($handle, 1000, ",")) !== false) {
+        $matnum = $data[0];
+        if ($matnum == 'matnum' || $matnum == 'Mat Num' || $matnum == 'Matricule') {
+            continue;
+        }
+        $sn++;
+
+        //if first record column count is not 5 then data file has issues.
+        if ($sn == 1 && count($data) != 5) {
+            $co = count($data);
+            header("location:../admin.home.php?m=restricted&emsg=CSV file being upload has invalid number of columns! (" . $co . " instead of 5)");
+            exit;
+        }
+        $matnum = $data[0];
+        $reason = $data[1];
+        $status = $data[2];
+        $datecreated = $data[3];
+        $datecreated = substr($datecreated, 6, 4) . "-" . substr($datecreated, 3, 2) . "-" . substr($datecreated, 0, 2);
+        $datemodified = $data[4];
+        $datemodified = substr($datemodified, 6, 4) . "-" . substr($datemodified, 3, 2) . "-" . substr($datemodified, 0, 2);
+
+        if (empty($matnum)) {
+            $error[] = $data;
+            $errorrecord[] = $sn;
+            $founderrors++;
+        }
+        $matnum = mysqli_real_escape_string($link, $matnum);
+        $reason = mysqli_real_escape_string($link, $reason);
+        $status = mysqli_real_escape_string($link, $status);
+        $datecreated =  mysqli_real_escape_string($link, $datecreated);
+        $datemodified = mysqli_real_escape_string($link, $datemodified);
+
+        //insert restricted student
+        $sqlinsert = "INSERT INTO `tbl_restrictedstudents`( `matnum`, `reason`, `status`, `datecreated`, `datemodified`) VALUES ('$matnum','$reason','$status','$datecreated','$datemodified')";
+
+        $resultin = mysqli_query($link, $sqlinsert);
+        if (mysqli_affected_rows($link) == 1) {
+            $inserted++;
+        } elseif (empty($skipexisting)) {
+            //try updating instead
+            $sqlupdate = "UPDATE `tbl_restrictedstudents` SET `reason`='$reason',`status`='$status',`datecreated`='$datecreated',`datemodified`='$datemodified' WHERE `matnum`='$matnum'";
+            $resultup = mysqli_query($link, $sqlupdate);
+            if (mysqli_affected_rows($link) == 1) {
+                $updated++;
+            } else {
+                $unmodified++;
+            }
+        } else {
+            $skipped++;
+        }
+    }
+    fclose($handle);
+}
+$_SESSION['error'] = $error;
+$_SESSION['errorrecord'] = $errorrecord;
+
+$msg = "Inserted: $inserted  Updated: $updated   Unmodified: $unmodified Skipped: $skipped Found Errors: $founderrors";
+header("location:../admin.home.php?m=restricted&msg=$msg");
+exit;
