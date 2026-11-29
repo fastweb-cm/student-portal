@@ -70,6 +70,7 @@ class AuthManager
         // Keep legacy session keys populated so existing views/controllers keep working
         $_SESSION['auth_user_id'] = $userId;
         $_SESSION['role'] = $role;
+        $_SESSION['permissions'] = $this->fetchPermissionsForRole($role); // users role defined permissions
         $_SESSION['tid'] = $userType === 'Staff' ? $userId : 0;
         $_SESSION['sid'] = $userType === 'Student' ? $userId : 0;
         $_SESSION['aid'] = ($role === 'Admin' && $userId > 0) ? $userId : 0;
@@ -301,5 +302,68 @@ class AuthManager
     private function clearRememberCookie(): void
     {
         $this->setRememberCookie('', time() - 3600);
+    }
+
+    // permission gate
+
+    public function gate(): PermissionGate
+    {
+        $this->ensureSessionStarted();
+
+        $role = (string) ($_SESSION['role'] ?? '');
+        $permissions = $_SESSION['permissions'] ?? [];
+
+        if (!is_array($permissions)) {
+            $permissions = [];
+        }
+
+        // Backfill permissions if an existing session was created before RBAC wiring
+        if ($role !== '' && empty($permissions)) {
+            $permissions = $this->fetchPermissionsForRole($role);
+            $_SESSION['permissions'] = $permissions;
+        }
+
+        return new PermissionGate($role, $permissions);
+    }
+
+    public function refreshPermissions(): void
+    {
+        $this->ensureSessionStarted();
+        $role = (string) ($_SESSION['role'] ?? '');
+        if ($role !== '') {
+            $_SESSION['permissions'] = $this->fetchPermissionsForRole($role);
+        }
+    }
+
+    /**
+     * @return string[]
+     */
+    private function fetchPermissionsForRole(string $roleName): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT p.slug
+         FROM role_permissions rp
+         INNER JOIN permissions p ON p.id = rp.permission_id
+         INNER JOIN role r ON r.roleid = rp.role_id
+         WHERE LOWER(r.role) = LOWER(?)'
+        );
+
+        if (!$stmt) {
+            return [];
+        }
+
+        $stmt->bind_param('s', $roleName);
+        $stmt->execute();
+        $result = $stmt->get_result();
+
+        $slugs = [];
+        if ($result) {
+            while ($row = $result->fetch_assoc()) {
+                $slugs[] = (string) $row['slug'];
+            }
+        }
+        $stmt->close();
+
+        return $slugs;
     }
 }

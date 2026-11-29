@@ -15,13 +15,7 @@ class GuestMiddleware
     public function handle(callable $next): mixed
     {
         if ($this->auth->isAuthenticated()) {
-            $role = (string) ($_SESSION['role'] ?? 'Admin');
-            $target = match ($role) {
-                'Student' => 'students/studenthome.php',
-                'Teacher' => 'teacher.home.php',
-                default => 'admin.home.php',
-            }; // one target after legacy version refined
-            header("Location: {$target}");
+            header('Location: dashboard.php');
             exit;
         }
 
