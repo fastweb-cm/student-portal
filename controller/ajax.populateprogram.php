@@ -1,15 +1,17 @@
 <?php
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if ($_POST) {
-    include("../model/rcs_config.php");
+    include('../model/rcs_config.php');
 
     $department = @strip_tags($_POST['code']); // $department = strip_tags($department);
 
     if (!empty($department)) {
         $appendsql = " AND department like '%$department%' ";
     } else {
-        $appendsql = "";
+        $appendsql = '';
     }
     $quer = "select distinct(programme) as programme from tbl_uploadstudents where 1 $appendsql order by programme";
 
@@ -19,8 +21,8 @@ if ($_POST) {
 
     while ($arrayRow = mysqli_fetch_assoc($rsrcResult)) {
 
-        $strA = $arrayRow["programme"];
-        $strB = $arrayRow["programme"];
+        $strA = $arrayRow['programme'];
+        $strB = $arrayRow['programme'];
         if ($strA == $ses_program) {
             $htmlelement .= '<option value="'.$strA.'" selected="selected">'.$strB.'</option>\n';
         } else {

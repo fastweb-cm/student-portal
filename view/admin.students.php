@@ -76,7 +76,9 @@
     }
 </script>
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 //inspect session
 
 //[ses_school] => MANAGEMENT SCIENCES - MS

@@ -1,6 +1,6 @@
 <?php
 
-include_once("resources/class.database.php");
+include_once('resources/class.database.php');
 
 // **********************
 // CLASS DECLARATION
@@ -151,7 +151,7 @@ class classes
 
     public function insert()
     {
-        $this->classid = ""; // clear key for autoincrement
+        $this->classid = ''; // clear key for autoincrement
 
         $sql = "INSERT INTO class ( cname,form,genre,maxcapacity,schoolcode ) VALUES ( '$this->cname','$this->form','$this->genre','$this->maxcapacity','$this->schoolcode' )";
         $result = $this->database->query($sql);

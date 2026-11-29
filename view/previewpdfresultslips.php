@@ -1,8 +1,10 @@
 <?php
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (!($_SESSION['aid'] > 0)) {
-    header("location:../index.php?emsg=login required");
+    header('location:../index.php?emsg=login required');
     exit;
 }
 require_once 'dompdf/autoload.inc.php';
@@ -12,9 +14,9 @@ use Dompdf\Dompdf;
 //initialize dompdf class
 
 $document = new Dompdf();
-include("../model/rcs_config.php");
+include('../model/rcs_config.php');
 
-$query2 = @$_SESSION["previewsql"];
+$query2 = @$_SESSION['previewsql'];
 
 //get currentacademicyear
 $sqlacadyear = "select concat(startyear,'/',endyear) as acadyear, termid as semester from currentacademicyear where 1 limit 1";
@@ -212,7 +214,7 @@ if ($numrows > 0) {
                                                           
                                                         </tr>';
         $htmlslip .=   '</table>
-                                                        <span style="float:right;font-size:8px; font-weight:bold; margin-right:50px;">Generated On: ' . date("Y/m/d H:i:s") . '</span>
+                                                        <span style="float:right;font-size:8px; font-weight:bold; margin-right:50px;">Generated On: ' . date('Y/m/d H:i:s') . '</span>
                                                         <br/></br>';
         //don't add a page break if it is last slip
         if ($i < ($numrows - 1)) {
@@ -231,7 +233,7 @@ if ($numrows > 0) {
     //Render the HTML as PDF
     $document->render();
     //Get output of generated pdf in Browser
-    $document->stream("ResultSlip-$matnum", ["Attachment" => 0]);
+    $document->stream("ResultSlip-$matnum", ['Attachment' => 0]);
     //1  = Download
     //0 = Preview
 
@@ -239,5 +241,5 @@ if ($numrows > 0) {
 
 
 } else {
-    echo "No data";
+    echo 'No data';
 }

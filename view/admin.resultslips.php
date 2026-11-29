@@ -64,22 +64,24 @@
     }
 </script>
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 //inspect session
 
 //[ses_school] => MANAGEMENT SCIENCES - MS
 //[ses_department] => Peace Building and Humanitarian Action(CPB)
 //[ses_program] => M.Sc in Conflicts [ses_num] => 10 )
-$ses_school = @$_SESSION["ses_school"];
-$ses_department = @$_SESSION["ses_department"];
-$ses_program = @$_SESSION["ses_program"];
+$ses_school = @$_SESSION['ses_school'];
+$ses_department = @$_SESSION['ses_department'];
+$ses_program = @$_SESSION['ses_program'];
 
 if (!($_SESSION['aid'] > 0)) {
-    header("location:../index.php?emsg=login required");
+    header('location:../index.php?emsg=login required');
     exit;
 }
 
-include("model/rcs_config.php");
+include('model/rcs_config.php');
 
 ?>
 <section id="accordion-with-margin">
@@ -99,7 +101,7 @@ include("model/rcs_config.php");
                                 <select onchange="RefreshDepartment(this);" class="form-control" name="school">
                                     <option value="">All Schools</option>
                                     <?php
-                                    $sqlschool = "select distinct(faculty) as schoolname from tbl_uploadstudents where 1";
+                                    $sqlschool = 'select distinct(faculty) as schoolname from tbl_uploadstudents where 1';
 $resultsc = mysqli_query($link, $sqlschool);
 while ($rsc = mysqli_fetch_object($resultsc)) {
     $schoolcode = $rsc->schoolname;
@@ -135,9 +137,9 @@ $rsrcResult = mysqli_query($link, $quer);
 
 while ($arrayRow = mysqli_fetch_assoc($rsrcResult)) {
 
-    $strA = $arrayRow["department"];
+    $strA = $arrayRow['department'];
 
-    $strB = $arrayRow["department"];
+    $strB = $arrayRow['department'];
     if ($strA == $ses_department) {
         echo "<option value=\"$strA\" selected=\"selected\">$strB</option>\n";
     } else {
@@ -185,13 +187,13 @@ while ($rst = mysqli_fetch_object($resultstatus)) {
 
                             <div class="col-6">
                                 <?php
-                                if (isset($_GET["msg"])) {
+                                if (isset($_GET['msg'])) {
                                     echo '<div class="alert alert-primary mb-2" role="alert">
-        <strong>' . @$_GET["msg"] . '</strong> 
+        <strong>' . @$_GET['msg'] . '</strong> 
         </div>';
-                                } elseif (isset($_GET["emsg"])) {
+                                } elseif (isset($_GET['emsg'])) {
                                     echo '<div class="alert alert-danger mb-2" role="alert">
-        <strong>' . @$_GET["emsg"] . '</strong> 
+        <strong>' . @$_GET['emsg'] . '</strong> 
         </div>';
                                 }
 ?>
@@ -237,11 +239,11 @@ if (!empty($ses_program)) {
     $appendprogram = " AND a.programme like '%$ses_program%'";
 }
 
-if (!empty($_POST["keyword"])) {
+if (!empty($_POST['keyword'])) {
     //construct a search query rather
     //split into two names using space
-    $keyw = $_POST["keyword"];
-    $keywords = explode(' ', $_POST["keyword"], 2);
+    $keyw = $_POST['keyword'];
+    $keywords = explode(' ', $_POST['keyword'], 2);
     $key1 = $keywords[0];
     if (!empty($keywords[2])) {
         $key2 = $keywords[2];
@@ -254,7 +256,7 @@ if (!empty($_POST["keyword"])) {
     $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.dob, a.pob, a.password from tbl_uploadstudents a where 1 $appendschool $appenddepartment $appendprogram AND a.matriculationno in (select distinct(matnum) from tbl_uploadmarks where 1) order by a.programme,a.department,a.faculty, a.admissiondate desc";
 }
 
-$_SESSION["previewsql"] = $query2;
+$_SESSION['previewsql'] = $query2;
 //echo $_SESSION["previewsql"]; exit;
 //get currentacademicyear
 $sqlacadyear = "select concat(startyear,'/',endyear) as acadyear, termid as semester from currentacademicyear where 1 limit 1";

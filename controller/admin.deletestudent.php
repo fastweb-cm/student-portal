@@ -1,6 +1,8 @@
 <?php
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (empty($_SESSION['aid'])) {
     header("location:../index.php?emsg=Session Expired, or Permission denied");
     exit;

@@ -1,9 +1,11 @@
 <?php
 
 //action_login.php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if ($_POST) {
-    include("../model/db.logs.php");
+    include('../model/db.logs.php');
     $logs = new logs();
     $logs->category = 'Login';
     $logs->datetime = date('Y-m-d H:i:s');
@@ -12,11 +14,11 @@ if ($_POST) {
     $username = trim($_POST['username']);
     $pwd = trim($_POST['pwd']);
 
-    if (empty($_POST["role"])) {
+    if (empty($_POST['role'])) {
         $role = 'Admin';
     }
     if (empty($username)) {
-        header("location:../index.php?emsg=Fill a username");
+        header('location:../index.php?emsg=Fill a username');
         $logs->description = 'Failed. Username not filled';
         $logs->insert();
         exit;
@@ -31,13 +33,13 @@ if ($_POST) {
     //check captcha
     //print_r($_SESSION);
     //print_r($_POST); exit;
-    if ($_SESSION['captcha'] != $_POST["captcha"]) {
+    if ($_SESSION['captcha'] != $_POST['captcha']) {
         header("location:../index.php?username=$username&emsg=Invalid Captcha");
         exit;
     }
     //echo 'im here'; exit;
 
-    include("class_lib.php");
+    include('class_lib.php');
     $login = new Login();
 
     $a = $login->Authenticate($username, $pwd, $role);
@@ -56,10 +58,12 @@ if ($_POST) {
 
 
         //create session variables with info in $login
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
 
         $logs->userid = $login->teacherid; //set teacherid as userid in log
-        $logs->description = "Successful. Login as ".$role;
+        $logs->description = 'Successful. Login as '.$role;
         $logs->insert();
 
 
@@ -82,17 +86,17 @@ if ($_POST) {
 
 
         switch ($role) {
-            case "Student":
+            case 'Student':
                 $_SESSION['cid'] = 0;
-                header("location:students/studenthome.php");
+                header('location:students/studenthome.php');
                 break;
-            case "Teacher":
+            case 'Teacher':
                 $_SESSION['cid'] = $login->teacherid;
-                header("location:../teacher.home.php");
+                header('location:../teacher.home.php');
                 break;
-            case "Admin":
+            case 'Admin':
                 $_SESSION['cid'] = 0;
-                header("location:../admin.home.php");
+                header('location:../admin.home.php');
                 break;
 
         }
@@ -100,7 +104,7 @@ if ($_POST) {
 
         $logs->description = "Fail. Invalid Credentials Username: $username";
         $logs->insert();
-        header("location:../index.php?emsg=Wrong login information. Try again or see administrator");
+        header('location:../index.php?emsg=Wrong login information. Try again or see administrator');
         exit;
 
     }
@@ -109,7 +113,7 @@ if ($_POST) {
 
 
 } else {
-    header("location:../index.php?loginrequest=1");
+    header('location:../index.php?loginrequest=1');
     exit;
 
 }

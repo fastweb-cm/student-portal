@@ -1,11 +1,13 @@
 <?php
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (!($_SESSION['aid'] > 0)) {
-    header("location:../index.php?emsg=login required");
+    header('location:../index.php?emsg=login required');
     exit;
 }
-include("../model/rcs_config.php");
+include('../model/rcs_config.php');
 if ($_POST) {
     $credentialid = (int)$_POST['credentialid'];
     $password = sha1($_POST['password']);
@@ -284,7 +286,7 @@ if ($_POST) {
         </body>
         </html>
         <center><b>
-                BUIB &nbsp;' . date("Y") . '</b>
+                BUIB &nbsp;' . date('Y') . '</b>
         </center>';
 
 
@@ -293,7 +295,7 @@ if ($_POST) {
 
         $_htmlmessage = $msg;
 
-        include("../../tools/PHPMailer/sendthis.php");
+        include('../../tools/PHPMailer/sendthis.php');
         //include("../tools/PHPMailer/sendthis.php");
 
         if ($successmsg == 'success') {

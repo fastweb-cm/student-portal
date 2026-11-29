@@ -1,6 +1,6 @@
 <?php
 
-$config = require __DIR__ . '/../../config/database.env.php';
+$config = require __DIR__ . '/../config/database.env.php';
 
 $db_host = $config['host'];
 $db_user = $config['user'];
@@ -12,5 +12,5 @@ $db_port = $config['port'] ?? 3306;
 $link = @mysqli_connect($db_host, $db_user, $db_password, $db_database, $db_port);
 
 if (!$link) {
-    die("Database Connection Failed: " . mysqli_connect_error());
+    die('Database Connection Failed: ' . mysqli_connect_error());
 }

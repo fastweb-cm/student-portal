@@ -32,3 +32,10 @@ RUN mkdir -p /var/lib/php/sessions \
 
 # Set working directory context root
 WORKDIR /var/www/html
+
+# Ensure log directory exists and is writable by Apache (www-data)
+RUN mkdir -p /var/www/html/logs \
+    && chown -R www-data:www-data /var/www/html/logs \
+    && chmod 775 /var/www/html/logs \
+    && ln -sf /var/www/html/logs/apache_error.log /var/log/apache2/error.log \
+    && ln -sf /var/www/html/logs/apache_access.log /var/log/apache2/access.log

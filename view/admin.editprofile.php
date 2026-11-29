@@ -1,13 +1,15 @@
  <?php
-    session_start();
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
 if (!($_SESSION['aid'] > 0)) {
-    header("location:../index.php?emsg=login required");
+    header('location:../index.php?emsg=login required');
     exit;
 }
 
 $tid = $_SESSION['aid'];
-include("model/rcs_config.php");
-include("model/db.logs.php");
+include('model/rcs_config.php');
+include('model/db.logs.php');
 
 $sqlstudent = "select a.* from teacher a where teacherid='$tid'";
 $resultst = mysqli_query($link, $sqlstudent);
@@ -40,13 +42,13 @@ $matnum = $rst->tregnum;
                  <div class="card-content">
                      <div class="card-body">
                          <?php
-                        if (isset($_GET["emsg"])) {
+                        if (isset($_GET['emsg'])) {
                             echo '<div class="alert alert-danger mb-2" role="alert">
-                            <strong>' . @$_GET["emsg"] . '</strong>
+                            <strong>' . @$_GET['emsg'] . '</strong>
                             </div>';
-                        } elseif (isset($_GET["msg"])) {
+                        } elseif (isset($_GET['msg'])) {
                             echo '<div class="alert alert-success mb-2" role="alert">
-                            <strong>' . @$_GET["msg"] . '</strong> 
+                            <strong>' . @$_GET['msg'] . '</strong> 
                             </div>';
                         }
 ?>

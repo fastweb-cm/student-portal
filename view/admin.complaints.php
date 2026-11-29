@@ -1,11 +1,13 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (!($_SESSION['aid'] > 0)) {
-    header("location:../index.php?emsg=login required");
+    header('location:../index.php?emsg=login required');
     exit;
 }
 
-include("resultsadmin/model/rcs_config.php");
+include('resultsadmin/model/rcs_config.php');
 if (isset($_GET['id'])) {
     //get details for this complaintid for editing
     $viewcomplaintid = $_GET['id'];
@@ -50,13 +52,13 @@ if (isset($_GET['id'])) {
                 <div class="card-content">
                     <div class="card-body">
                         <?php
-                        if (isset($_GET["emsg"])) {
+                        if (isset($_GET['emsg'])) {
                             echo '<div class="alert alert-danger mb-2" role="alert">
-                        <strong>' . @$_GET["emsg"] . '</strong>
+                        <strong>' . @$_GET['emsg'] . '</strong>
                         </div>';
-                        } elseif (isset($_GET["msg"])) {
+                        } elseif (isset($_GET['msg'])) {
                             echo '<div class="alert alert-success mb-2" role="alert">
-                        <strong>' . @$_GET["msg"] . '</strong> 
+                        <strong>' . @$_GET['msg'] . '</strong> 
                         </div>';
                         }
 ?>
@@ -136,7 +138,7 @@ if (isset($_GET['id'])) {
                                 </thead>
                                 <tbody>
                                     <?php
-                                    $sqlmycomplaints = "select * from tbl_studentcomplaints where (startyear=(select startyear from currentacademicyear)) AND (semester=(select termid from currentacademicyear)) order by datetimesubmitted desc";
+                                    $sqlmycomplaints = 'select * from tbl_studentcomplaints where (startyear=(select startyear from currentacademicyear)) AND (semester=(select termid from currentacademicyear)) order by datetimesubmitted desc';
 //echo $sqlmycomplaints;
 $resultcomp = mysqli_query($link, $sqlmycomplaints);
 if (mysqli_num_rows($resultcomp) > 0) {

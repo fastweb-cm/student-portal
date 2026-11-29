@@ -1,7 +1,9 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 //inspect session
-$ses_category = @$_SESSION["ses_category"];
+$ses_category = @$_SESSION['ses_category'];
 if (!empty($ses_category)) {
     $appendcategory = " AND a.category='$ses_category'";
 }
@@ -17,11 +19,11 @@ if (!empty($ses_enddate) && !empty($ses_startdate)) {
 }
 
 if (!($_SESSION['aid'] > 0)) {
-    header("location:../index.php?msg=login required");
+    header('location:../index.php?msg=login required');
     exit;
 }
 
-include("model/rcs_config.php");
+include('model/rcs_config.php');
 ?>
 <section id="accordion-with-margin">
     <div class="row">
@@ -40,7 +42,7 @@ include("model/rcs_config.php");
                                 <select class="form-control" name="category">
                                     <option value="">- All Categories -</option>
                                     <?php
-                                    $sqlcategory = "select distinct category from tbl_logs where 1";
+                                    $sqlcategory = 'select distinct category from tbl_logs where 1';
 $resultsc = mysqli_query($link, $sqlcategory);
 while ($rsc = mysqli_fetch_object($resultsc)) {
     $fcategory = $rsc->category;
@@ -59,18 +61,18 @@ while ($rsc = mysqli_fetch_object($resultsc)) {
                             </div>
 
                             <div class="col-md-2 col-6">
-                                <label><B>Start Date</B></label> <input type="text" class="form-control" placeholder="YYYY-mm-dd" name="startdate" value="<?php if (empty($_SESSION["ses_startdate"])) {
+                                <label><B>Start Date</B></label> <input type="text" class="form-control" placeholder="YYYY-mm-dd" name="startdate" value="<?php if (empty($_SESSION['ses_startdate'])) {
                                     echo date('Y-m-d');
                                 } else {
-                                    echo $_SESSION["ses_startdate"];
+                                    echo $_SESSION['ses_startdate'];
                                 } ?>" />
                             </div>
 
                             <div class="col-md-2 col-6">
-                                <label><B>End Date</B></label> <input type="text" placeholder="YYYY-mm-dd" class="form-control" name="enddate" value="<?php if (empty($_SESSION["ses_enddate"])) {
+                                <label><B>End Date</B></label> <input type="text" placeholder="YYYY-mm-dd" class="form-control" name="enddate" value="<?php if (empty($_SESSION['ses_enddate'])) {
                                     echo date('Y-m-d');
                                 } else {
-                                    echo $_SESSION["ses_enddate"];
+                                    echo $_SESSION['ses_enddate'];
                                 } ?>" />
                             </div>
 
@@ -80,9 +82,9 @@ while ($rsc = mysqli_fetch_object($resultsc)) {
                                 <button style="margin-top:14px;" type="submit" class="btn btn-outline-primary round  waves-effect waves-light" name="clist" id="clist">Start</button>
                             </div>
                             <?php
-                            if (isset($_GET["msg"])) {
+                            if (isset($_GET['msg'])) {
                                 echo '<div class="col-12 alert alert-primary mb-2" role="alert">
-    <strong>' . @$_GET["msg"] . '</strong> 
+    <strong>' . @$_GET['msg'] . '</strong> 
     </div>';
                             }
 ?>
@@ -131,7 +133,7 @@ if ($numrows > 0) {
         $rows = mysqli_fetch_object($result);
         $sn = $i + 1;
 
-        $fullname = urldecode($rows->tsurname . " " . $rows->tothernames);
+        $fullname = urldecode($rows->tsurname . ' ' . $rows->tothernames);
         $tusername = urldecode($rows->tusername);
         $datetime = $rows->datetime;
         $fulldatetime = $datetime;
@@ -204,12 +206,12 @@ if ($numrows > 0) {
 </div>
 <?php
 //start of logs
-include("model/db.logs.php");
+include('model/db.logs.php');
 $logs = new logs();
 $logs->category = 'Logs';
 $logs->datetime = date('Y-m-d H:i:s');
 $logs->userid = $_SESSION['aid'];
-$logs->description = "View Logs";
+$logs->description = 'View Logs';
 $logs->insert();
 //end of logs
 ?>

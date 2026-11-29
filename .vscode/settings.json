@@ -1,17 +1,10 @@
 {
   "editor.formatOnSave": true,
-  "[html]": {
-    "editor.defaultFormatter": "esbenp.prettier-vscode",
-    "editor.formatOnSave": true
-  },
-  "[javascript]": {
-    "editor.defaultFormatter": "esbenp.prettier-vscode",
-    "editor.formatOnSave": true
-  },
+  "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[css]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[json]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
   "[php]": {
     "editor.defaultFormatter": "muuvmuuv.vscode-just-php-cs-fixer",
     "editor.formatOnSave": true
-  },
-  "php-cs-fixer.executable": "${workspaceFolder}/vendor/bin/php-cs-fixer",
-  "php-cs-fixer.config": "${workspaceFolder}/.php-cs-fixer.dist.php"
+  }
 }

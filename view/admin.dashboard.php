@@ -21,7 +21,7 @@
                                 <p>
                                     Thank you for choosing AcadPack Ultra, <Br />Designed by <a href="http://www.fastwebcm.com">FastWEB Cameroon</a>, Buea - S.W. Region
                                 </p>
-                                <p>Licensed to: <br /><b>BUIB<br />
+                                <p>Licensed to: <br /><b>HUIB<br />
 
                                         South West Region, Buea<br />
                                         Copyright &copy; 2022

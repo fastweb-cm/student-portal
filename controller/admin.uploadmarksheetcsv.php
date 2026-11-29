@@ -1,35 +1,37 @@
 <?php
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (empty($_SESSION['aid'])) {
-    header("location:../index.php?msg=Session Expired, or Permission denied");
+    header('location:../index.php?msg=Session Expired, or Permission denied');
     exit;
 }
 unset($_SESSION['error']);
 unset($_SESSION['errorrecord']);
 
-include("../model/rcs_config.php");
+include('../model/rcs_config.php');
 if (isset($_POST['btnUploadMarksheet'])) {
     if ($_FILES['marksheetcsv']['type'] != 'text/csv') {
-        header("location:../admin.home.php?m=uploadmarks&emsg=File type must be .CSV");
+        header('location:../admin.home.php?m=uploadmarks&emsg=File type must be .CSV');
         exit;
     }
 
     //get the last batch number.
-    $sqllastbatch = "select max(uploadbatchno) as lastbatchno from tbl_uploadmarks";
+    $sqllastbatch = 'select max(uploadbatchno) as lastbatchno from tbl_uploadmarks';
     $resultbatch = mysqli_query($link, $sqllastbatch);
     $rb = mysqli_fetch_object($resultbatch);
     if (empty($rb->lastbatchno)) {
-        $batchno = date('Y-m-d') . "|1";
+        $batchno = date('Y-m-d') . '|1';
     } else {
         $lb = explode('|', $rb->lastbatchno);
         $nextno = $lb[1] + 1;
-        $batchno = date('Y-m-d') . "|" . $nextno;
+        $batchno = date('Y-m-d') . '|' . $nextno;
     }
 
     $skipexisting = $_POST['skipexisting']; //don't modify existing
-    $handle = fopen($_FILES['marksheetcsv']['tmp_name'], "r");
-    $headers = fgetcsv($handle, 1000, ",");
+    $handle = fopen($_FILES['marksheetcsv']['tmp_name'], 'r');
+    $headers = fgetcsv($handle, 1000, ',');
 
     $sn = 0;
     $updated = 0;
@@ -37,7 +39,7 @@ if (isset($_POST['btnUploadMarksheet'])) {
     $skipped = 0;
     $founderrors = 0;
     $unmodified = 0;
-    while (($data = fgetcsv($handle, 1000, ",")) !== false) {
+    while (($data = fgetcsv($handle, 1000, ',')) !== false) {
         $matnum = $data[0];
         if ($matnum == 'Student Matricule' || $matnum == 'student matricule' || $matnum == 'StudentMatricule') {
             continue; //row 1 is the title row so skip
@@ -46,7 +48,7 @@ if (isset($_POST['btnUploadMarksheet'])) {
         //if first record column count is not 10 then data file has issues.
         if ($sn == 1 && count($data) != 10) {
             $co = count($data);
-            header("location:../admin.home.php?m=uploadmarks&emsg=CSV file being upload has invalid number of columns!  (" . $co . " instead of 10)");
+            header('location:../admin.home.php?m=uploadmarks&emsg=CSV file being upload has invalid number of columns!  (' . $co . ' instead of 10)');
             exit;
         }
         $matnum = $data[0];
@@ -58,9 +60,9 @@ if (isset($_POST['btnUploadMarksheet'])) {
         $acadyear = $data[6];
         $semester = $data[7]; //4-20-2--20 12:35   20/04/2022 12:35
         $datecreated = trim($data[8]); //echo $datecreated."<br>";
-        $datecreated = substr($datecreated, 6, 4) . "-" . substr($datecreated, 3, 2) . "-" . substr($datecreated, 0, 2) . " " . substr($datecreated, 11, 8);
+        $datecreated = substr($datecreated, 6, 4) . '-' . substr($datecreated, 3, 2) . '-' . substr($datecreated, 0, 2) . ' ' . substr($datecreated, 11, 8);
         $datemodified = trim($data[9]);
-        $datemodified =  substr($datemodified, 6, 4) . "-" . substr($datemodified, 3, 2) . "-" . substr($datemodified, 0, 2) . " " . substr($datemodified, 11, 8);
+        $datemodified =  substr($datemodified, 6, 4) . '-' . substr($datemodified, 3, 2) . '-' . substr($datemodified, 0, 2) . ' ' . substr($datemodified, 11, 8);
 
         if (empty($matnum) || empty($ccode)) {
             $error[] = $data;

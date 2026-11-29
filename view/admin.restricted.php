@@ -59,25 +59,27 @@
     }
 </script>
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 //inspect session
 
-$ses_school = @$_SESSION["ses_school"];
-$ses_department = @$_SESSION["ses_department"];
-$ses_program = @$_SESSION["ses_program"];
+$ses_school = @$_SESSION['ses_school'];
+$ses_department = @$_SESSION['ses_department'];
+$ses_program = @$_SESSION['ses_program'];
 
 if (!($_SESSION['aid'] > 0)) {
-    header("location:../index.php?emsg=login required");
+    header('location:../index.php?emsg=login required');
     exit;
 }
 
-include("model/rcs_config.php");
+include('model/rcs_config.php');
 
 ?>
 
 
 <?php
-$sqlstudentrestrictcount = "select count(*) as tot from tbl_restrictedstudents where matnum is not NULL";
+$sqlstudentrestrictcount = 'select count(*) as tot from tbl_restrictedstudents where matnum is not NULL';
 $resultsc = mysqli_query($link, $sqlstudentrestrictcount);
 $rsc = mysqli_fetch_object($resultsc);
 $studentcount = (int)$rsc->tot;
@@ -91,13 +93,13 @@ $studentcount = (int)$rsc->tot;
                 </div>
                 <div class="card-body">
                     <?php
-                    if (isset($_GET["emsg"])) {
+                    if (isset($_GET['emsg'])) {
                         echo '<div class="alert alert-danger mb-2" role="alert">
-                            <strong>' . @$_GET["emsg"] . '</strong>
+                            <strong>' . @$_GET['emsg'] . '</strong>
                             </div>';
-                    } elseif (isset($_GET["msg"])) {
+                    } elseif (isset($_GET['msg'])) {
                         echo '<div class="alert alert-success mb-2" role="alert">
-                            <strong>' . @$_GET["msg"] . '</strong> 
+                            <strong>' . @$_GET['msg'] . '</strong> 
                             </div>';
                     }
 ?>
@@ -166,12 +168,12 @@ $studentcount = (int)$rsc->tot;
                                                     <div class="card-content">
                                                         <div class="card-body">
                                                             <?php
-                                        if (!empty($_SESSION["errorrecord"])) {
+                                        if (!empty($_SESSION['errorrecord'])) {
                                             echo '<div class="row" style="color:red;">
                                              <h3>CSV File Error Rows</h3>
                                                 <div class="col-md-12 col-12" style="border:1px solid red;">';
 
-                                            foreach ($_SESSION["errorrecord"] as $key => $val) {
+                                            foreach ($_SESSION['errorrecord'] as $key => $val) {
                                                 $val = $val + 1; //+1 because of title row
                                                 echo '<p><b style="color:blue;">Row#' . $val . '</b>: ';
                                                 print_r($_SESSION['error'][$key]);
@@ -217,7 +219,7 @@ $studentcount = (int)$rsc->tot;
                                 <select onchange="RefreshDepartment(this);" class="form-control" name="school">
                                     <option value="">All Schools</option>
                                     <?php
-                                    $sqlschool = "select distinct(faculty) as schoolname from tbl_uploadstudents where 1";
+                                    $sqlschool = 'select distinct(faculty) as schoolname from tbl_uploadstudents where 1';
 $resultsc = mysqli_query($link, $sqlschool);
 while ($rsc = mysqli_fetch_object($resultsc)) {
     $schoolcode = $rsc->schoolname;
@@ -253,9 +255,9 @@ $rsrcResult = mysqli_query($link, $quer);
 
 while ($arrayRow = mysqli_fetch_assoc($rsrcResult)) {
 
-    $strA = $arrayRow["department"];
+    $strA = $arrayRow['department'];
 
-    $strB = $arrayRow["department"];
+    $strB = $arrayRow['department'];
     if ($strA == $ses_department) {
         echo "<option value=\"$strA\" selected=\"selected\">$strB</option>\n";
     } else {
@@ -348,11 +350,11 @@ if (!empty($ses_program)) {
     $appendprogram = " AND a.programme like '%$ses_program%'";
 }
 
-if (!empty($_POST["keyword"])) {
+if (!empty($_POST['keyword'])) {
     //construct a search query rather
     //split into two names using space
-    $keyw = $_POST["keyword"];
-    $keywords = explode(' ', $_POST["keyword"], 2);
+    $keyw = $_POST['keyword'];
+    $keywords = explode(' ', $_POST['keyword'], 2);
     $key1 = $keywords[0];
     if (!empty($keywords[2])) {
         $key2 = $keywords[2];

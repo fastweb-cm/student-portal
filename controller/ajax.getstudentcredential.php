@@ -44,14 +44,16 @@
     }
 </script>
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (!($_SESSION['aid'] > 0)) {
-    header("location:../index.php?emsg=login required");
+    header('location:../index.php?emsg=login required');
     exit;
 }
 
 if ($_POST) {
-    include("../model/rcs_config.php");
+    include('../model/rcs_config.php');
 
     $studentid = (int)@$_POST['id'];
 

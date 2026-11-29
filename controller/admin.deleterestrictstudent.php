@@ -1,13 +1,15 @@
 <?php
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (empty($_SESSION['aid'])) {
-    header("location:../index.php?emsg=Session Expired, or Permission denied");
+    header('location:../index.php?emsg=Session Expired, or Permission denied');
     exit;
 }
 if ($_GET) {
-    include("../model/rcs_config.php");
-    include("../model/db.restrictedstudents.php");
+    include('../model/rcs_config.php');
+    include('../model/db.restrictedstudents.php');
 
     $deletersid = (int)@$_GET['id'];
     $rstud = new restrictedstudents();
@@ -18,7 +20,7 @@ if ($_GET) {
     $rstud->delete($deletersid);
 
     //start of logs
-    include("../model/db.logs.php");
+    include('../model/db.logs.php');
     $logs = new logs();
     $logs->category = 'Student Restriction';
     $logs->datetime = date('Y-m-d H:i:s');
@@ -28,11 +30,11 @@ if ($_GET) {
     //end of logs
 
 
-    header("location:../admin.home.php?m=restricted&emsg=Record was Deleted!");
+    header('location:../admin.home.php?m=restricted&emsg=Record was Deleted!');
     exit;
 }//if get
 else {
-    header("location:../admin.home.php?m=restricted");
+    header('location:../admin.home.php?m=restricted');
     exit;
 
 }

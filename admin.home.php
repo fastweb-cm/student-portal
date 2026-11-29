@@ -1,22 +1,17 @@
-<!DOCTYPE html>
-<html class="loading" lang="en" data-textdirection="ltr">
-<!-- BEGIN: Head-->
-<?php session_start();
+<?php
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 if (empty($_SESSION['aid'])) {
-    header("location: index.php?emsg=Your Session may have Expired. Login please!!");
+    header('location: index.php?emsg=Your Session may have Expired. Login please!!');
     exit;
 }
 
-// 1. Load composer autoloader first
-require_once __DIR__ . '/../vendor/autoload.php';
-
-// 2. Load the environment variables from the root folder
-$dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/../');
-$dotenv->safeLoad();
-
 include_once __DIR__ . '/config/rcs_config.php';
 
-$m = @$_GET['m'];
+$m = $_GET['m'] ?? '';
 switch ($m) {
     case 'students':
         $title = 'Upload/Edit Students';
@@ -26,12 +21,10 @@ switch ($m) {
         $title = 'Upload New Students\' Biodata';
         $subtitle = 'Upload Students\' Biodata';
         break;
-
     case 'credentials':
         $title = 'Upload Credentials';
         $subtitle = 'Student Initial Credentials';
         break;
-
     case 'complaints':
         $title = 'Student Complaints';
         $subtitle = 'Treat Complaints';
@@ -61,21 +54,23 @@ switch ($m) {
         $subtitle = 'Audit Logs';
         break;
     case '':
-        $title = 'My Dashboard';
-        $subtitle = 'Dashboard';
-        break;
     default:
         $title = 'My Dashboard';
         $subtitle = 'Dashboard';
+        break;
 }
 
-//get pending complaints stats
-$sqlcomplaints = "select count(*) as tot from tbl_studentcomplaints where status='pending'";
+$pendingcomplaints = 0;
+$sqlcomplaints = "SELECT COUNT(*) AS tot FROM tbl_studentcomplaints WHERE status='pending'";
 $resultcom = mysqli_query($link, $sqlcomplaints);
-$rcom = mysqli_fetch_object($resultcom);
-
-$pendingcomplaints = (int)$rcom->tot;
+if ($resultcom) {
+    $rcom = mysqli_fetch_object($resultcom);
+    $pendingcomplaints = (int) ($rcom->tot ?? 0);
+}
 ?>
+<!DOCTYPE html>
+<html class="loading" lang="en" data-textdirection="ltr">
+<!-- BEGIN: Head-->
 
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
@@ -184,7 +179,7 @@ $pendingcomplaints = (int)$rcom->tot;
                         </li> -->
 
                         <li class="dropdown dropdown-user nav-item"><a class="dropdown-toggle nav-link dropdown-user-link" href="#" data-toggle="dropdown">
-                                <div class="user-nav d-sm-flex d-none"><span class="user-name text-bold-600"><?= @$_SESSION["surname"] ?></span><span class="user-status"><?= @$_SESSION["role"] ?></span></div><span><img class="round" src="app-assets/images/portrait/small/avatar-s-11.jpg" alt="avatar" height="40" width="40"></span>
+                                <div class="user-nav d-sm-flex d-none"><span class="user-name text-bold-600"><?= @$_SESSION['surname'] ?></span><span class="user-status"><?= @$_SESSION['role'] ?></span></div><span><img class="round" src="app-assets/images/portrait/small/avatar-s-11.jpg" alt="avatar" height="40" width="40"></span>
                             </a>
                             <div class="dropdown-menu dropdown-menu-right"><a class="dropdown-item" href="admin.home.php?m=editprofile"><i class="feather icon-user"></i> Edit Profile</a>
                                 <div class="dropdown-divider"></div><a class="dropdown-item" href="controller/action_logout.php"><i class="feather icon-power"></i> Logout</a>
@@ -202,7 +197,7 @@ $pendingcomplaints = (int)$rcom->tot;
                 <div class="d-flex align-items-center">
                     <div class="avatar mr-50"><img src="app-assets/images/portrait/small/avatar-s-8.jpg" alt="png" height="32"></div>
                     <div class="search-data">
-                        <p class="search-data-title mb-0"><?= @$_SESSION["surname"] ?></p><small class="text-muted"><?= @$_SESSION["role"] ?></small>
+                        <p class="search-data-title mb-0"><?= @$_SESSION['surname'] ?></p><small class="text-muted"><?= @$_SESSION['role'] ?></small>
                     </div>
                 </div>
             </a></li>
@@ -318,12 +313,12 @@ $pendingcomplaints = (int)$rcom->tot;
                 <?php
                 $m = @$_GET['m'];
 if (empty($m)) {
-    include("view/admin.dashboard.php");
+    include('view/admin.dashboard.php');
 } else {
-    if (file_exists("view/admin." . $m . ".php")) {
-        include("view/admin." . $m . ".php");
+    if (file_exists('view/admin.' . $m . '.php')) {
+        include('view/admin.' . $m . '.php');
     } else { //bad link
-        include("view/error-404.php");
+        include('view/error-404.php');
     }
 }
 ?>

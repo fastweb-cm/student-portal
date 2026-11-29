@@ -1,7 +1,9 @@
 <?php
 
-session_start();
-$redirecturl = @$_GET["returnurl"];
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+$redirecturl = @$_GET['returnurl'];
 if (!empty($redirecturl)) {
     $m = $redirecturl;
 } else {
@@ -9,11 +11,11 @@ if (!empty($redirecturl)) {
 }
 if ($_POST) {
     $department = @$_POST['department'];
-    $school = @$_POST["school"];
-    $program = @$_POST["program"];
+    $school = @$_POST['school'];
+    $program = @$_POST['program'];
 
 
-    $_SESSION["ses_school"] = $school;
+    $_SESSION['ses_school'] = $school;
     $_SESSION['ses_department'] = $department;
     $_SESSION['ses_program'] = $program;
     $num = @$_POST['num'];

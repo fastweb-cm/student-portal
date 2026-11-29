@@ -1,32 +1,34 @@
 <?php
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (empty($_SESSION['aid'])) {
-    header("location:../index.php?msg=Session Expired, or Permission denied");
+    header('location:../index.php?msg=Session Expired, or Permission denied');
     exit;
 }
 include('../model/db.uploadstudent.php');
-include("../model/rcs_config.php");
+include('../model/rcs_config.php');
 $ustudent = new uploadstudent();
 //print_r($_FILES);
 //Array ( [studentsbiodatacsv] => Array ( [name] => sample_students_biodata.csv [type] => text/csv [tmp_name] => /Applications/MAMP/tmp/php/phpJXgihh [error] => 0 [size] => 862 ) )
 if (isset($_POST['btnUploadStudentBiodata'])) {
     if ($_FILES['studentsbiodatacsv']['type'] != 'text/csv') {
-        header("location:../admin.home.php?m=uploadstudents&emsg=File type must be .CSV");
+        header('location:../admin.home.php?m=uploadstudents&emsg=File type must be .CSV');
         exit;
     }
     $skipexisting = $_POST['skipexisting']; //don't modify existing
 
-    $handle = fopen($_FILES['studentsbiodatacsv']['tmp_name'], "r");
+    $handle = fopen($_FILES['studentsbiodatacsv']['tmp_name'], 'r');
 
-    $headers = fgetcsv($handle, 1000, ",");
+    $headers = fgetcsv($handle, 1000, ',');
 
     $sn = 0;
     $updated = 0;
     $inserted = 0;
     $skipped = 0;
     $founderrors = 0;
-    while (($data = fgetcsv($handle, 1000, ",")) !== false) {
+    while (($data = fgetcsv($handle, 1000, ',')) !== false) {
         $studentid = $data[0];
         if ($studentid == 'Student ID' || $studentid == 'student id' || $studentid == 'studentid') {
             continue;
@@ -36,7 +38,7 @@ if (isset($_POST['btnUploadStudentBiodata'])) {
         $fullname = $data[2];
         $gender = $data[3];
         $dob = $data[4];
-        $dob = substr($dob, 6, 4)."-".substr($dob, 3, 2)."-".substr($dob, 0, 2);
+        $dob = substr($dob, 6, 4).'-'.substr($dob, 3, 2).'-'.substr($dob, 0, 2);
         $pob = $data[5];
         $regionid = $data[6];
         $divisionid = $data[7];
@@ -44,7 +46,7 @@ if (isset($_POST['btnUploadStudentBiodata'])) {
         $department = $data[9];
         $school = $data[10];
         $admissiondate = $data[11];
-        $admissiondate = substr($admissiondate, 6, 4)."-".substr($admissiondate, 3, 2)."-".substr($admissiondate, 0, 2);
+        $admissiondate = substr($admissiondate, 6, 4).'-'.substr($admissiondate, 3, 2).'-'.substr($admissiondate, 0, 2);
 
         if (empty($matnum) || empty($fullname)) {
             $error[] = $data;

@@ -1,6 +1,8 @@
 <?php
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 $encryptid = $_SESSION['encryptid'];
 define('KRYPT_KEY', '0'.$encryptid);
 

@@ -1,24 +1,26 @@
 <?php
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (empty($_SESSION['aid'])) {
-    header("location:../index.php?msg=Session Expired, or Permission denied");
+    header('location:../index.php?msg=Session Expired, or Permission denied');
     exit;
 }
-include("../model/rcs_config.php");
+include('../model/rcs_config.php');
 unset($_SESSION['error']);
 unset($_SESSION['errorrecord']);
 
 if (isset($_POST['btnUploadStudentCredential'])) {
     if ($_FILES['studentscredentialscsv']['type'] != 'text/csv') {
-        header("location:../admin.home.php?m=credentials&emsg=File type must be .CSV");
+        header('location:../admin.home.php?m=credentials&emsg=File type must be .CSV');
         exit;
     }
     $skipexisting = $_POST['skipexisting']; //don't modify existing
 
-    $handle = fopen($_FILES['studentscredentialscsv']['tmp_name'], "r");
+    $handle = fopen($_FILES['studentscredentialscsv']['tmp_name'], 'r');
 
-    $headers = fgetcsv($handle, 1000, ",");
+    $headers = fgetcsv($handle, 1000, ',');
 
     $sn = 0;
     $updated = 0;
@@ -26,7 +28,7 @@ if (isset($_POST['btnUploadStudentCredential'])) {
     $skipped = 0;
     $founderrors = 0;
     $unmodified = 0;
-    while (($data = fgetcsv($handle, 1000, ",")) !== false) {
+    while (($data = fgetcsv($handle, 1000, ',')) !== false) {
         $credentialid = $data[0];
         if ($credentialid == 'sn' || $credentialid == 'SN') {
             continue;
@@ -36,7 +38,7 @@ if (isset($_POST['btnUploadStudentCredential'])) {
         //if first record column count is not 10 then data file has issues.
         if ($sn == 1 && count($data) != 4) {
             $co = count($data);
-            header("location:../admin.home.php?m=credentials&emsg=CSV file being upload has invalid number of columns! (" . $co . " instead of 4)");
+            header('location:../admin.home.php?m=credentials&emsg=CSV file being upload has invalid number of columns! (' . $co . ' instead of 4)');
             exit;
         }
         $matnum = $data[1];

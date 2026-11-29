@@ -1,5 +1,10 @@
 vendor/
 node_modules/
-*.php
-tools/phpqrcode/
+app-assets/
+tools/
 view/dompdf/
+*.min.js
+*.min.css
+*.php
+composer.lock
+package-lock.json

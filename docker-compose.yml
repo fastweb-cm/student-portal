@@ -15,6 +15,8 @@ services:
       - ./:/var/www/html
       # MOUNT PHP INI OVERRIDE
       - ./php.ini:/usr/local/etc/php/php.ini
+      # apache error logs
+      - ./logs:/var/www/html/logs
       # CHANGE THIS LINE: Use a managed named volume instead of a host bind path
       - studentsportal__php_sessions:/var/lib/php/sessions
     environment:

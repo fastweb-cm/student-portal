@@ -1,19 +1,19 @@
 <?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 
 // load the composer autoload file
 require_once __DIR__ . '/vendor/autoload.php';
 
 $dotenv = Dotenv\Dotenv::createImmutable(__DIR__);
-$dotenv->safeLoad(); // SafeLoad won't throw an exception if the file is missing in prod
+$dotenv->safeLoad();
 
 $config = require __DIR__ . '/config/database.env.php';
-
 ?>
-
 <!DOCTYPE html>
 <html class="loading" lang="en" data-textdirection="ltr">
 <!-- BEGIN: Head-->
-<?php session_start(); ?>
 
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
@@ -22,7 +22,7 @@ $config = require __DIR__ . '/config/database.env.php';
     <meta name="description" content=".">
     <meta name="keywords" content="">
     <meta name="author" content="Dr. Achankeng Leke P.">
-    <title>Login| BUIB Results Publishing Admin Panel</title>
+    <title>Login| HUIB Results Publishing Admin Panel</title>
     <link rel="apple-touch-icon" href="app-assets/images/ico/apple-icon-120.png">
     <link rel="shortcut icon" type="image/x-icon" href="assets/img/buib-logo.png">
     <link href="https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600" rel="stylesheet">
@@ -63,7 +63,7 @@ $config = require __DIR__ . '/config/database.env.php';
             <div class="content-header row">
             </div>
             <div class="content-body">
-                <section class="row flexbox-container" style="background-image:url('app-assets/images/biaka_bg.jpg'); background-size:cover;">
+                <section class="row flexbox-container" style="background-image:url('assets/campus.jpg'); background-size:cover;">
                     <div class="col-xl-8 col-11 d-flex justify-content-center">
                         <div class="card bg-authentication rounded-0 mb-0">
                             <div class="row m-0">
@@ -75,19 +75,19 @@ $config = require __DIR__ . '/config/database.env.php';
                                     <div class="card rounded-0 mb-0 px-2">
                                         <div class="card-header pb-1">
                                             <div class="card-title">
-                                                <h3 class="mb-0" style="color:blue;">BUIB Online Results Manager <span style="color:black;">Admin</span><span style="color:red;">Panel</span></h3>
+                                                <h3 class="mb-0" style="color:blue;">HUIB Online Results Manager <span style="color:black;">Admin</span><span style="color:red;">Panel</span></h3>
                                                 <hr />
                                             </div>
                                         </div>
                                         <!-- <p class="px-2">Welcome back, please login to continue. <br /><span style="color:red;">Warning! Unauthorized Access to this platform is purnishable by Cameroon's Law.</span></p> -->
                                         <?php
-                                        if (isset($_GET["emsg"])) {
+                                        if (isset($_GET['emsg'])) {
                                             echo '<div class="alert alert-danger mb-1" role="alert">
-    <strong>' . @$_GET["emsg"] . '</strong>
+    <strong>' . @$_GET['emsg'] . '</strong>
     </div>';
-                                        } elseif (isset($_GET["msg"])) {
+                                        } elseif (isset($_GET['msg'])) {
                                             echo '<div class="alert alert-success mb-1" role="alert">
-    <strong>' . @$_GET["msg"] . '</strong> 
+    <strong>' . @$_GET['msg'] . '</strong> 
     </div>';
                                         }
 ?>
@@ -126,10 +126,6 @@ $config = require __DIR__ . '/config/database.env.php';
                                         <div class="login-footer">
                                             <div class="divider">
                                                 <div class="divider-text">OR</div>
-                                            </div>
-                                            <div class="footer-btn d-inline">
-                                                <a href="../index.php" class="fa fa-left-arrow">Back to Modules</a>
-
                                             </div>
                                         </div>
                                     </div>

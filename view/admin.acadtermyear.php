@@ -1,22 +1,23 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 //inspect session
 
 if (!($_SESSION['aid'] > 0)) {
-    header("location:../index.php?msg=login required");
+    header('location:../index.php?msg=login required');
     exit;
 }
 
-include("model/rcs_config.php");
+include('model/rcs_config.php');
 
-$sqlconfig = "select startyear, termid from currentacademicyear where 1 limit 1";
+$sqlconfig = 'select startyear, termid from currentacademicyear where 1 limit 1';
 $resultcf = mysqli_query($link, $sqlconfig);
 $row = mysqli_fetch_object($resultcf);
 
-$sqlconfig_sync = "select startyear,endyear, endsemester from lkup_publishresultfilter where 1 limit 1";
+$sqlconfig_sync = 'select startyear,endyear, endsemester from lkup_publishresultfilter where 1 limit 1';
 $resultsync = mysqli_query($link, $sqlconfig_sync);
 $row2 = mysqli_fetch_object($resultsync);
-
 ?>
 <section id="accordion-with-margin">
     <div class="row">
@@ -51,9 +52,9 @@ $row2 = mysqli_fetch_object($resultsync);
                                                                     <div class="row">
                                                                         <div class="col-12">
                                                                             <?php
-                                                                            if (isset($_GET["msg"])) {
+                                                                            if (isset($_GET['msg'])) {
                                                                                 echo '<div class="alert alert-primary mb-2" role="alert">
-                                                            <strong>' . @$_GET["msg"] . '</strong> 
+                                                            <strong>' . @$_GET['msg'] . '</strong> 
                                                             </div>';
                                                                             }
 ?>
