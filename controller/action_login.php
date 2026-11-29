@@ -1,119 +1,90 @@
 <?php
 
-//action_login.php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-if ($_POST) {
-    include('../model/db.logs.php');
-    $logs = new logs();
-    $logs->category = 'Login';
-    $logs->datetime = date('Y-m-d H:i:s');
-    $logs->userid = null; //not yet set
+require_once __DIR__ . '/../bootstrap.php';
+include_once __DIR__ . '/../model/rcs_config.php';
+include_once __DIR__ . '/../model/db.logs.php';
+include_once __DIR__ . '/class_lib.php';
 
-    $username = trim($_POST['username']);
-    $pwd = trim($_POST['pwd']);
+use App\Auth\AuthManager;
 
-    if (empty($_POST['role'])) {
-        $role = 'Admin';
-    }
-    if (empty($username)) {
-        header('location:../index.php?emsg=Fill a username');
-        $logs->description = 'Failed. Username not filled';
-        $logs->insert();
-        exit;
-    }
-    if (empty($pwd)) {
-        header("location:../index.php?username=$username&emsg=Fill your password");
-        $logs->description = 'Failed. User password not filled';
-        $logs->insert();
-        exit;
-    }
+$auth = new AuthManager($link);
+$auth->ensureSessionStarted();
 
-    //check captcha
-    //print_r($_SESSION);
-    //print_r($_POST); exit;
-    if ($_SESSION['captcha'] != $_POST['captcha']) {
-        header("location:../index.php?username=$username&emsg=Invalid Captcha");
-        exit;
-    }
-    //echo 'im here'; exit;
-
-    include('class_lib.php');
-    $login = new Login();
-
-    $a = $login->Authenticate($username, $pwd, $role);
-
-    if ($a) {
-        //check if this user can login from canlogin field
-        if ($login->canlogin == 0 || empty($login->canlogin)) {
-            //redirect out. this user is disabled by admin
-
-            $logs->description = 'Failed. Account does not have permission to login';
-            $logs->userid = $login->teacherid;
-            $logs->insert();
-            header("location:../index.php?emsg=You don't have permission to Login. Contact System Administrator!");
-            exit;
-        }
-
-
-        //create session variables with info in $login
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-
-        $logs->userid = $login->teacherid; //set teacherid as userid in log
-        $logs->description = 'Successful. Login as '.$role;
-        $logs->insert();
-
-
-
-        $_SESSION['tid'] = $login->teacherid;
-        $_SESSION['sid'] = $login->studentid;
-        $_SESSION['surname'] = $login->surname;
-        $_SESSION['othernames'] = $login->othernames;
-        $_SESSION['position'] = $login->position;
-        $_SESSION['role'] = $role;
-        $_SESSION['encryptid'] = $login->encryptid;
-
-
-
-        if ($role == 'Admin' && $login->teacherid > 0) {
-            $_SESSION['aid'] = $login->teacherid;
-        } else {
-            $_SESSION['aid'] = 0;
-        }
-
-
-        switch ($role) {
-            case 'Student':
-                $_SESSION['cid'] = 0;
-                header('location:students/studenthome.php');
-                break;
-            case 'Teacher':
-                $_SESSION['cid'] = $login->teacherid;
-                header('location:../teacher.home.php');
-                break;
-            case 'Admin':
-                $_SESSION['cid'] = 0;
-                header('location:../admin.home.php');
-                break;
-
-        }
-    } else {
-
-        $logs->description = "Fail. Invalid Credentials Username: $username";
-        $logs->insert();
-        header('location:../index.php?emsg=Wrong login information. Try again or see administrator');
-        exit;
-
-    }
-
-
-
-
-} else {
-    header('location:../index.php?loginrequest=1');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: ../index.php?loginrequest=1');
     exit;
-
 }
+
+$logs = new logs();
+$logs->category = 'Login';
+$logs->datetime = date('Y-m-d H:i:s');
+$logs->userid = null;
+
+$username = trim((string) ($_POST['username'] ?? ''));
+$pwd = trim((string) ($_POST['pwd'] ?? ''));
+$role = trim((string) ($_POST['role'] ?? ''));
+if ($role === '') {
+    $role = 'Admin';
+}
+$rememberMe = !empty($_POST['remember_me']);
+
+if ($username === '') {
+    $logs->description = 'Failed. Username not filled';
+    $logs->insert();
+    header('Location: ../index.php?emsg=' . urlencode('Fill a username'));
+    exit;
+}
+
+if ($pwd === '') {
+    $logs->description = 'Failed. User password not filled';
+    $logs->insert();
+    header('Location: ../index.php?username=' . urlencode($username) . '&emsg=' . urlencode('Fill your password'));
+    exit;
+}
+
+$sessionCaptcha = (string) ($_SESSION['captcha'] ?? '');
+$postedCaptcha = trim((string) ($_POST['captcha'] ?? ''));
+if ($sessionCaptcha === '' || $sessionCaptcha !== $postedCaptcha) {
+    header('Location: ../index.php?username=' . urlencode($username) . '&emsg=' . urlencode('Invalid Captcha'));
+    exit;
+}
+
+$login = new Login();
+$authenticated = $login->Authenticate($username, $pwd, $role);
+
+if (!$authenticated) {
+    $logs->description = "Fail. Invalid Credentials Username: {$username}";
+    $logs->insert();
+    header('Location: ../index.php?emsg=' . urlencode('Wrong login information. Try again or see administrator'));
+    exit;
+}
+
+if ($role !== 'Student' && ((int) ($login->canlogin ?? 0)) === 0) {
+    $logs->userid = (int) $login->teacherid;
+    $logs->description = 'Failed. Account does not have permission to login';
+    $logs->insert();
+    header('Location: ../index.php?emsg=' . urlencode("You don't have permission to Login. Contact System Administrator!"));
+    exit;
+}
+
+$userPayload = [
+    'id' => $role === 'Student' ? (int) $login->studentid : (int) $login->teacherid,
+    'surname' => (string) ($login->surname ?? ''),
+    'othernames' => (string) ($login->othernames ?? ''),
+    'position' => (string) ($login->position ?? $role),
+];
+
+$auth->loginUser($userPayload, $role, $rememberMe);
+
+$logs->userid = (int) $login->teacherid;
+$logs->description = 'Successful. Login as ' . $role;
+$logs->insert();
+
+$redirect = match ($role) {
+    'Student' => 'students/studenthome.php',
+    'Teacher' => '../teacher.home.php',
+    default => '../admin.home.php',
+};
+
+header("Location: {$redirect}");
+exit;

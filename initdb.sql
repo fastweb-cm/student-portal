@@ -24873,6 +24873,21 @@ INSERT INTO `title` (`titleid`, `title`) VALUES
 (4, 'Mrs'),
 (6, 'Sir');
 
+CREATE TABLE IF NOT EXISTS `auth_remember_tokens` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_type` ENUM('Student', 'Staff') NOT NULL,
+  `user_id` INT NOT NULL,
+  `role` VARCHAR(32) NOT NULL,
+  `selector` CHAR(24) NOT NULL,
+  `validator_hash` CHAR(64) NOT NULL,
+  `expires_at` DATETIME NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_selector` (`selector`),
+  KEY `idx_user_lookup` (`user_type`, `user_id`)
+  KEY `idx_expires_at` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 --
 -- Indexes for dumped tables
 --

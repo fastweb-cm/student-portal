@@ -1,72 +1,79 @@
 <?php
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/bootstrap.php';
+include_once __DIR__ . '/config/rcs_config.php'; // provides db connection $link
 
-if (empty($_SESSION['aid'])) {
-    header('location: index.php?emsg=Your Session may have Expired. Login please!!');
-    exit;
-}
+use App\Auth\AuthManager;
+use App\Middleware\AuthMiddleware;
+use App\Middleware\MiddlewareRunner;
+use App\Middleware\RoleMiddleware;
 
-include_once __DIR__ . '/config/rcs_config.php';
+$auth = new AuthManager($link);
 
-$m = $_GET['m'] ?? '';
-switch ($m) {
-    case 'students':
-        $title = 'Upload/Edit Students';
-        $subtitle = 'View/Manage Students';
-        break;
-    case 'uploadstudents':
-        $title = 'Upload New Students\' Biodata';
-        $subtitle = 'Upload Students\' Biodata';
-        break;
-    case 'credentials':
-        $title = 'Upload Credentials';
-        $subtitle = 'Student Initial Credentials';
-        break;
-    case 'complaints':
-        $title = 'Student Complaints';
-        $subtitle = 'Treat Complaints';
-        break;
-    case 'resultslips':
-        $title = 'Result Slips';
-        $subtitle = 'Current Year';
-        break;
-    case 'uploadmarks':
-        $title = 'Upload CA/Exam Marks';
-        $subtitle = 'End of Semester Marks';
-        break;
-    case 'restricted':
-        $title = 'Restricted Students';
-        $subtitle = 'Cannot view Results';
-        break;
-    case 'acadtermyear':
-        $title = 'Global Configurations';
-        $subtitle = 'Set Academic Year/Term';
-        break;
-    case 'editprofile':
-        $title = 'Edit Profile';
-        $subtitle = 'Admin Profile Management';
-        break;
-    case 'logs':
-        $title = 'System Logs';
-        $subtitle = 'Audit Logs';
-        break;
-    case '':
-    default:
-        $title = 'My Dashboard';
-        $subtitle = 'Dashboard';
-        break;
-}
+(new MiddlewareRunner())->run(
+    [
+        new AuthMiddleware($auth, 'index.php'),
+        new RoleMiddleware($auth, ['Admin'], 'index.php'),
+    ],
+    static function () use ($link, &$m, &$title, &$subtitle, &$pendingcomplaints): void {
+        $m = (string) ($_GET['m'] ?? '');
+        switch ($m) {
+            case 'students':
+                $title = 'Upload/Edit Students';
+                $subtitle = 'View/Manage Students';
+                break;
+            case 'uploadstudents':
+                $title = "Upload New Students' Biodata";
+                $subtitle = "Upload Students' Biodata";
+                break;
+            case 'credentials':
+                $title = 'Upload Credentials';
+                $subtitle = 'Student Initial Credentials';
+                break;
+            case 'complaints':
+                $title = 'Student Complaints';
+                $subtitle = 'Treat Complaints';
+                break;
+            case 'resultslips':
+                $title = 'Result Slips';
+                $subtitle = 'Current Year';
+                break;
+            case 'uploadmarks':
+                $title = 'Upload CA/Exam Marks';
+                $subtitle = 'End of Semester Marks';
+                break;
+            case 'restricted':
+                $title = 'Restricted Students';
+                $subtitle = 'Cannot view Results';
+                break;
+            case 'acadtermyear':
+                $title = 'Global Configurations';
+                $subtitle = 'Set Academic Year/Term';
+                break;
+            case 'editprofile':
+                $title = 'Edit Profile';
+                $subtitle = 'Admin Profile Management';
+                break;
+            case 'logs':
+                $title = 'System Logs';
+                $subtitle = 'Audit Logs';
+                break;
+            case '':
+            default:
+                $title = 'My Dashboard';
+                $subtitle = 'Dashboard';
+                break;
+        }
 
-$pendingcomplaints = 0;
-$sqlcomplaints = "SELECT COUNT(*) AS tot FROM tbl_studentcomplaints WHERE status='pending'";
-$resultcom = mysqli_query($link, $sqlcomplaints);
-if ($resultcom) {
-    $rcom = mysqli_fetch_object($resultcom);
-    $pendingcomplaints = (int) ($rcom->tot ?? 0);
-}
+        $pendingcomplaints = 0;
+        $sqlcomplaints = 'SELECT COUNT(*) AS tot FROM tbl_studentcomplaints WHERE status="pending"';
+        $resultcom = mysqli_query($link, $sqlcomplaints);
+        if ($resultcom) {
+            $rcom = mysqli_fetch_object($resultcom);
+            $pendingcomplaints = (int) ($rcom->tot ?? 0);
+        }
+    }
+);
 ?>
 <!DOCTYPE html>
 <html class="loading" lang="en" data-textdirection="ltr">

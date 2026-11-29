@@ -1,15 +1,27 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 
-// load the composer autoload file
-require_once __DIR__ . '/vendor/autoload.php';
+require_once __DIR__ . '/bootstrap.php';
 
-$dotenv = Dotenv\Dotenv::createImmutable(__DIR__);
-$dotenv->safeLoad();
+use App\Auth\AuthManager;
+use App\Middleware\GuestMiddleware;
+use App\Middleware\MiddlewareRunner;
 
 $config = require __DIR__ . '/config/database.env.php';
+$db = @mysqli_connect(
+    $config['host'],
+    $config['user'],
+    $config['password'],
+    $config['database'],
+    (int) ($config['port'] ?? 3306)
+);
+
+if ($db) {
+    $auth = new AuthManager($db);
+    (new MiddlewareRunner())->run(
+        [new GuestMiddleware($auth)],
+        static fn () => null
+    );
+}
 ?>
 <!DOCTYPE html>
 <html class="loading" lang="en" data-textdirection="ltr">
@@ -109,6 +121,13 @@ $config = require __DIR__ . '/config/database.env.php';
                                                         </div>
                                                         <label for="user-password">Password</label>
                                                     </fieldset>
+
+                                                    <div class="form-group">
+                                                        <label>
+                                                            <input type="checkbox" name="remember_me" value="1">
+                                                            Remember me
+                                                        </label>
+                                                    </div>
 
                                                     <fieldset>
                                                         <img src="captcha/captcha.php" alt="Captcha Image" />
