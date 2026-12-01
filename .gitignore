@@ -16,3 +16,6 @@
 .php-cs-fixer.cache
 logs/
 *.log
+# Uploaded profile avatars
+assets/uploads/*
+!assets/uploads/.gitkeep

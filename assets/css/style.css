@@ -42,3 +42,9 @@ WE WILL RELEASE FUTURE UPDATES SO IN ORDER TO NOT OVERWRITE YOUR STYLES IT'S BET
     background-image: none;
     padding-right: 2.25rem;
 }
+
+.card .text-muted,
+.text-muted,
+.text-secondary {
+    color: #4b5563 !important;
+}

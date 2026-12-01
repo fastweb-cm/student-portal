@@ -29,7 +29,7 @@ $routePermissions = [
     'uploadmarks'    => 'marks.upload',
     'restricted'     => 'students.restrict',
     'acadtermyear'   => 'system.config',
-    'editprofile'    => 'profile.edit',
+    'profile'    => 'profile.edit',
     'logs'           => 'system.logs',
 ];
 
@@ -89,7 +89,7 @@ $renderInlineStudentHome = false;
                 $title = 'Global Configurations';
                 $subtitle = 'Set Academic Year/Term';
                 break;
-            case 'editprofile':
+            case 'profile':
                 $title = 'Edit Profile';
                 $subtitle = 'Profile Management';
                 break;
@@ -206,7 +206,7 @@ $menu = [
     ['type' => 'item', 'route' => 'logs', 'label' => 'System Logs', 'icon' => 'feather icon-activity', 'can' => ['system.logs']],
 
     ['type' => 'header', 'label' => 'Account'],
-    ['type' => 'item', 'route' => 'editprofile', 'label' => 'My Profile', 'icon' => 'feather icon-user', 'can' => ['profile.edit']],
+    ['type' => 'item', 'route' => 'profile', 'label' => 'My Profile', 'icon' => 'feather icon-user', 'can' => ['profile.edit']],
     ['type' => 'item', 'href' => 'controller/action_logout.php', 'label' => 'Logout', 'icon' => 'feather icon-power'],
 ];
 
@@ -307,32 +307,41 @@ foreach ($menu as $item) {
                         <span class="navbar-page-title d-none d-md-inline-block"><?= $e($displayRole ?: 'Portal') ?> Panel</span>
                     </div>
 
-                    <ul class="nav navbar-nav float-right">
-                        <li class="dropdown dropdown-user nav-item">
-                            <a class="dropdown-toggle nav-link dropdown-user-link" href="#" data-toggle="dropdown" aria-label="Account menu">
-                                <div class="user-nav d-sm-flex d-none">
-                                    <span class="user-name text-bold-600"><?= $e($displayName) ?></span>
-                                    <span class="user-status"><?= $e($displayRole) ?></span>
-                                </div>
-                                <div class="avatar bg-primary m-0">
-                                    <div class="avatar-content"><?= $e($initials) ?></div>
-                                </div>
-                            </a>
-                            <div class="dropdown-menu dropdown-menu-right">
-                                <!-- name/role are hidden next to the avatar on phones, so show them here -->
-                                <div class="dropdown-header d-sm-none">
-                                    <div class="text-bold-600"><?= $e($displayName) ?></div>
-                                    <small class="text-muted"><?= $e($displayRole) ?></small>
-                                </div>
-                                <div class="dropdown-divider d-sm-none"></div>
-                                <?php if ($gate->can('profile.edit')): ?>
-                                    <a class="dropdown-item" href="<?= $e($routeUrl('editprofile')) ?>"><i class="feather icon-user"></i> My Profile</a>
-                                    <div class="dropdown-divider"></div>
-                                <?php endif; ?>
-                                <a class="dropdown-item" href="controller/action_logout.php"><i class="feather icon-power"></i> Logout</a>
-                            </div>
-                        </li>
-                    </ul>
+<?php $sessionPhoto = trim((string) ($_SESSION['photo'] ?? '')); ?>
+<ul class="nav navbar-nav float-right">
+    <li class="dropdown dropdown-user nav-item">
+        <a class="dropdown-toggle nav-link dropdown-user-link" href="#" data-toggle="dropdown" aria-label="Account menu">
+            <div class="user-nav d-sm-flex d-none">
+                <span class="user-name text-bold-600"><?= $e($displayName) ?></span>
+                <span class="user-status"><?= $e($displayRole) ?></span>
+            </div>
+            <?php if ($sessionPhoto !== ''): ?>
+                <div class="avatar m-0">
+                    <img src="<?= $e($sessionPhoto) ?>"
+                         alt="<?= $e($displayName) ?>"
+                         style="width:40px;height:40px;object-fit:cover;">
+                </div>
+            <?php else: ?>
+                <div class="avatar bg-primary m-0">
+                    <div class="avatar-content"><?= $e($initials) ?></div>
+                </div>
+            <?php endif; ?>
+        </a>
+        <div class="dropdown-menu dropdown-menu-right">
+            <!-- name/role are hidden next to the avatar on phones, so show them here -->
+            <div class="dropdown-header d-sm-none">
+                <div class="text-bold-600"><?= $e($displayName) ?></div>
+                <small class="text-muted"><?= $e($displayRole) ?></small>
+            </div>
+            <div class="dropdown-divider d-sm-none"></div>
+            <?php if ($gate->can('profile.edit')): ?>
+                <a class="dropdown-item" href="<?= $e($routeUrl('profile')) ?>"><i class="feather icon-user"></i> My Profile</a>
+                <div class="dropdown-divider"></div>
+            <?php endif; ?>
+            <a class="dropdown-item" href="controller/action_logout.php"><i class="feather icon-power"></i> Logout</a>
+        </div>
+    </li>
+</ul>
                 </div>
             </div>
         </div>
@@ -502,6 +511,8 @@ foreach ($menu as $item) {
     <script src="app-assets/vendors/js/forms/select/select2.full.min.js"></script>
     <script src="app-assets/js/scripts/forms/select/form-select2.js"></script>
     <!-- END: Theme JS-->
+
+    <script src="assets/js/auth-password-controls.js"></script>
 
 </body>
 <!-- END: Body-->
