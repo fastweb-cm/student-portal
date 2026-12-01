@@ -9,6 +9,11 @@ NOTE:
 ------
 PLACE HERE YOUR OWN SCSS CODES AND IF NEEDED, OVERRIDE THE STYLES FROM THE OTHER STYLESHEETS.
 WE WILL RELEASE FUTURE UPDATES SO IN ORDER TO NOT OVERWRITE YOUR STYLES IT'S BETTER LIKE THIS.  */
+@media (max-width: 575.98px) {
+    .header-navbar.floating-nav {
+        width: calc(100vw - (100vw - 100%) - 2.5rem) !important;
+    }
+}
 .password-toggle-icon {
     position: absolute;
     top: 20px;

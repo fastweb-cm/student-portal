@@ -1,0 +1,72 @@
+/* ==========================================================================
+   Portal layout tweaks on top of the Vuexy (Bootstrap 4) theme
+   Location: assets/css/portal.css (loaded after style.css)
+   ========================================================================== */
+
+/* ---- Sidebar brand ------------------------------------------------------- */
+.main-menu .navbar-header .navbar-brand {
+    display: flex;
+    align-items: center;
+}
+
+.main-menu .navbar-header .portal-logo {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.main-menu .navbar-header .brand-text {
+    font-size: 1.2rem;
+    white-space: nowrap;
+}
+
+/* ---- Top navbar ---------------------------------------------------------- */
+.header-navbar .navbar-page-title {
+    font-weight: 500;
+    color: #626262;
+}
+
+.header-navbar .dropdown-user .avatar .avatar-content {
+    width: 40px;
+    height: 40px;
+    font-weight: 600;
+}
+
+/* ---- Mobile refinements -------------------------------------------------- */
+@media (max-width: 575.98px) {
+    .content-header-title {
+        font-size: 1.35rem;
+    }
+
+    .content-header .breadcrumb-wrapper {
+        padding-left: 0;
+    }
+
+    .footer {
+        text-align: center;
+    }
+}
+
+/* ---- Legacy helpers used by existing views (moved from inline <style>) --- */
+.hideme,
+.wronganswercomment {
+    display: none;
+}
+
+#mcqblock tr {
+    padding-bottom: 10px;
+}
+
+.table td {
+    padding: 2px !important;
+}
+
+.qtag {
+    color: white;
+    font-size: 10px;
+    float: right;
+    background-color: green;
+    padding: 3px;
+    border-radius: 50%;
+}

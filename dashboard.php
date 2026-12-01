@@ -152,28 +152,93 @@ $renderInlineStudentHome = false;
     }
 );
 
-$showStudentsGroup = $gate->canAny(
-    'students.manage',
-    'students.credentials',
-    'complaints.manage',
-    'complaints.create',
-    'complaints.view_own',
-    'students.view',
-    'students.restrict'
+// ---------------------------------------------------------------------------
+// View helpers
+// ---------------------------------------------------------------------------
+$e = static fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+$routeUrl = static fn (string $route): string => $route === ''
+    ? 'dashboard.php'
+    : 'dashboard.php?m=' . rawurlencode($route);
+
+$displayName = trim((string) ($_SESSION['surname'] ?? '')) ?: 'User';
+$displayRole = trim((string) ($_SESSION['role'] ?? ''));
+$nameParts = preg_split('/\s+/', $displayName) ?: [$displayName];
+$initials = strtoupper(
+    substr($nameParts[0], 0, 1) . (isset($nameParts[1]) ? substr($nameParts[1], 0, 1) : substr($nameParts[0], 1, 1))
 );
 
-$showMarksGroup = $gate->canAny(
-    'marks.upload',
-    'marks.view_all',
-    'marks.view_own',
-    'results.view_slips',
-    'results.view_own'
-);
+// ---------------------------------------------------------------------------
+// Sidebar menu: one definition, filtered by permission, active state computed
+// 'can' = any one of these permissions shows the item
+// ---------------------------------------------------------------------------
+$menu = [
+    ['type' => 'item', 'route' => '', 'label' => 'Dashboard', 'icon' => 'feather icon-home', 'can' => ['dashboard.view']],
 
-$showSystemGroup = $gate->canAny(
-    'system.config',
-    'system.logs'
-);
+    ['type' => 'header', 'label' => 'Academics'],
+    ['type' => 'item', 'route' => 'resultslips', 'label' => 'Result Slips', 'icon' => 'feather icon-file-text', 'can' => ['results.view_slips', 'results.view_own']],
+    ['type' => 'item', 'route' => 'uploadmarks', 'label' => 'Upload Marks', 'icon' => 'feather icon-upload-cloud', 'can' => ['marks.upload']],
+
+    ['type' => 'header', 'label' => 'Student Management'],
+    [
+        'type' => 'group',
+        'label' => 'Students',
+        'icon' => 'feather icon-users',
+        'children' => [
+            ['route' => 'students', 'label' => 'View / Edit', 'can' => ['students.view']],
+            ['route' => 'uploadstudents', 'label' => 'Upload Biodata', 'can' => ['students.manage']],
+            ['route' => 'credentials', 'label' => 'Upload Credentials', 'can' => ['students.credentials']],
+            ['route' => 'restricted', 'label' => 'Restricted Students', 'can' => ['students.restrict']],
+        ],
+    ],
+
+    ['type' => 'header', 'label' => 'Support'],
+    [
+        'type' => 'item',
+        'route' => 'complaints',
+        'label' => $gate->can('complaints.manage') ? 'Complaints' : 'My Complaints',
+        'icon' => 'feather icon-message-square',
+        'can' => ['complaints.manage', 'complaints.create', 'complaints.view_own'],
+        'badge' => $gate->can('complaints.manage') ? $pendingcomplaints : 0,
+    ],
+
+    ['type' => 'header', 'label' => 'System'],
+    ['type' => 'item', 'route' => 'acadtermyear', 'label' => 'Academic Year / Term', 'icon' => 'feather icon-calendar', 'can' => ['system.config']],
+    ['type' => 'item', 'route' => 'logs', 'label' => 'System Logs', 'icon' => 'feather icon-activity', 'can' => ['system.logs']],
+
+    ['type' => 'header', 'label' => 'Account'],
+    ['type' => 'item', 'route' => 'editprofile', 'label' => 'My Profile', 'icon' => 'feather icon-user', 'can' => ['profile.edit']],
+    ['type' => 'item', 'href' => 'controller/action_logout.php', 'label' => 'Logout', 'icon' => 'feather icon-power'],
+];
+
+$isAllowed = static fn (array $item): bool => empty($item['can']) || $gate->canAny(...$item['can']);
+
+$visibleMenu = [];
+$pendingHeader = null; // headers are only shown if at least one item under them is visible
+foreach ($menu as $item) {
+    if ($item['type'] === 'header') {
+        $pendingHeader = $item;
+        continue;
+    }
+
+    if ($item['type'] === 'group') {
+        $item['children'] = array_values(array_filter($item['children'], $isAllowed));
+        if ($item['children'] === []) {
+            continue;
+        }
+        $item['active'] = in_array($m, array_column($item['children'], 'route'), true);
+    } else {
+        if (!$isAllowed($item)) {
+            continue;
+        }
+        $item['active'] = isset($item['route']) && $item['route'] === $m;
+    }
+
+    if ($pendingHeader !== null) {
+        $visibleMenu[] = $pendingHeader;
+        $pendingHeader = null;
+    }
+    $visibleMenu[] = $item;
+}
 ?>
 <!DOCTYPE html>
 <html class="loading" lang="en" data-textdirection="ltr">
@@ -182,11 +247,10 @@ $showSystemGroup = $gate->canAny(
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=0, minimal-ui">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="">
-    <meta name="keywords" content="">
     <meta name="author" content="Dr. Achankeng P.">
-    <title>[<?= htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') ?>] &bull; <?= htmlspecialchars((string) ($_SESSION['role'] ?? 'Portal'), ENT_QUOTES, 'UTF-8') ?> Panel</title>
+    <title><?= $e($subtitle) ?> &bull; <?= $e($displayRole ?: 'Portal') ?> Panel</title>
     <link rel="apple-touch-icon" href="app-assets/images/ico/apple-icon-120.png">
     <link rel="shortcut icon" type="image/x-icon" href="assets/img/buib-logo.png">
     <link href="https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600" rel="stylesheet">
@@ -194,6 +258,10 @@ $showSystemGroup = $gate->canAny(
     <!-- BEGIN: Vendor CSS-->
     <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/vendors.min.css">
     <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/forms/select/select2.min.css">
+    <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/editors/quill/katex.min.css">
+    <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/editors/quill/monokai-sublime.min.css">
+    <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/editors/quill/quill.snow.css">
+    <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/editors/quill/quill.bubble.css">
     <!-- END: Vendor CSS-->
 
     <!-- BEGIN: Theme CSS-->
@@ -203,6 +271,7 @@ $showSystemGroup = $gate->canAny(
     <link rel="stylesheet" type="text/css" href="app-assets/css/components.css">
     <link rel="stylesheet" type="text/css" href="app-assets/css/themes/dark-layout.css">
     <link rel="stylesheet" type="text/css" href="app-assets/css/themes/semi-dark-layout.css">
+    <!-- END: Theme CSS-->
 
     <!-- BEGIN: Page CSS-->
     <link rel="stylesheet" type="text/css" href="app-assets/css/core/menu/menu-types/vertical-menu.css">
@@ -211,44 +280,12 @@ $showSystemGroup = $gate->canAny(
 
     <!-- BEGIN: Custom CSS-->
     <link rel="stylesheet" type="text/css" href="assets/css/style.css">
+    <link rel="stylesheet" type="text/css" href="assets/css/portal.css">
     <!-- END: Custom CSS-->
 
-    <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/vendors.min.css">
-    <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/editors/quill/katex.min.css">
-    <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/editors/quill/monokai-sublime.min.css">
-    <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/editors/quill/quill.snow.css">
-    <link rel="stylesheet" type="text/css" href="app-assets/vendors/css/editors/quill/quill.bubble.css">
-
+    <!-- Loaded in <head> because some views run inline scripts before the footer scripts -->
     <script src="https://cdn.quilljs.com/1.0.5/quill.min.js" type="text/javascript"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha256-/xUj+3OJU5yExlq6GSYGSHk7tPXikynS7ogEvDej/m4=" crossorigin="anonymous"></script>
-
-    <style>
-        .hideme {
-            display: none;
-        }
-
-        .wronganswercomment {
-            display: none;
-        }
-
-        #mcqblock tr {
-            padding-bottom: 10px;
-        }
-
-        .table td {
-            padding: 2px !important;
-        }
-
-        .qtag {
-            color: white;
-            font-size: 10px;
-            float: right;
-            background-color: green;
-            padding: 3px;
-            border-radius: 50%;
-        }
-    </style>
-
 </head>
 <!-- END: Head-->
 
@@ -257,36 +294,39 @@ $showSystemGroup = $gate->canAny(
 <body class="vertical-layout vertical-menu-modern semi-dark-layout 2-columns navbar-floating footer-static" data-open="click" data-menu="vertical-menu-modern" data-col="2-columns" data-layout="semi-dark-layout">
 
     <!-- BEGIN: Header-->
-    <nav class="header-navbar navbar-expand-lg navbar navbar-with-menu floating-nav navbar-light navbar-shadow" style="background:#ccddaf;">
+    <nav class="header-navbar navbar-expand-lg navbar navbar-with-menu floating-nav navbar-light navbar-shadow">
         <div class="navbar-wrapper">
             <div class="navbar-container content">
                 <div class="navbar-collapse" id="navbar-mobile">
                     <div class="mr-auto float-left bookmark-wrapper d-flex align-items-center">
                         <ul class="nav navbar-nav">
-                            <li class="nav-item mobile-menu d-xl-none mr-auto"><a class="nav-link nav-menu-main menu-toggle hidden-xs" href="#"><i class="ficon feather icon-menu"></i></a></li>
+                            <li class="nav-item mobile-menu d-xl-none mr-auto">
+                                <a class="nav-link nav-menu-main menu-toggle hidden-xs" href="#" aria-label="Open menu"><i class="ficon feather icon-menu"></i></a>
+                            </li>
                         </ul>
-                        <div class="col-12 pt-1">
-                            <h2 class="content-header-title float-left mb-0"><?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?></h2>
-                            <div class="breadcrumb-wrapper col-12">
-                                <ol class="breadcrumb col-12">
-                                    <li class="breadcrumb-item"><a href="dashboard.php">Home</a></li>
-                                    <li class="breadcrumb-item active"><?= htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') ?></li>
-                                </ol>
-                            </div>
-                        </div>
+                        <span class="navbar-page-title d-none d-md-inline-block"><?= $e($displayRole ?: 'Portal') ?> Panel</span>
                     </div>
+
                     <ul class="nav navbar-nav float-right">
                         <li class="dropdown dropdown-user nav-item">
-                            <a class="dropdown-toggle nav-link dropdown-user-link" href="#" data-toggle="dropdown">
+                            <a class="dropdown-toggle nav-link dropdown-user-link" href="#" data-toggle="dropdown" aria-label="Account menu">
                                 <div class="user-nav d-sm-flex d-none">
-                                    <span class="user-name text-bold-600"><?= htmlspecialchars((string) ($_SESSION['surname'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
-                                    <span class="user-status"><?= htmlspecialchars((string) ($_SESSION['role'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
+                                    <span class="user-name text-bold-600"><?= $e($displayName) ?></span>
+                                    <span class="user-status"><?= $e($displayRole) ?></span>
                                 </div>
-                                <span><img class="round" src="app-assets/images/portrait/small/avatar-s-11.jpg" alt="avatar" height="40" width="40"></span>
+                                <div class="avatar bg-primary m-0">
+                                    <div class="avatar-content"><?= $e($initials) ?></div>
+                                </div>
                             </a>
                             <div class="dropdown-menu dropdown-menu-right">
+                                <!-- name/role are hidden next to the avatar on phones, so show them here -->
+                                <div class="dropdown-header d-sm-none">
+                                    <div class="text-bold-600"><?= $e($displayName) ?></div>
+                                    <small class="text-muted"><?= $e($displayRole) ?></small>
+                                </div>
+                                <div class="dropdown-divider d-sm-none"></div>
                                 <?php if ($gate->can('profile.edit')): ?>
-                                    <a class="dropdown-item" href="dashboard.php?m=editprofile"><i class="feather icon-user"></i> Edit Profile</a>
+                                    <a class="dropdown-item" href="<?= $e($routeUrl('editprofile')) ?>"><i class="feather icon-user"></i> My Profile</a>
                                     <div class="dropdown-divider"></div>
                                 <?php endif; ?>
                                 <a class="dropdown-item" href="controller/action_logout.php"><i class="feather icon-power"></i> Logout</a>
@@ -301,15 +341,16 @@ $showSystemGroup = $gate->canAny(
 
     <!-- BEGIN: Main Menu-->
     <div class="main-menu menu-fixed menu-dark menu-accordion menu-shadow" data-scroll-to-active="true">
-        <div class="navbar-header mb-2">
-            <img src="app-assets/omr-logo2.png" style="border-bottom:1px solid #fff; margin-bottom:20px;" /><br />
-
+        <div class="navbar-header">
             <ul class="nav navbar-nav flex-row">
                 <li class="nav-item mr-auto">
-                    <a class="navbar-brand" href="dashboard.php"></a>
+                    <a class="navbar-brand" href="dashboard.php">
+                        <img class="portal-logo" src="assets/img/buib-logo.png" alt="Logo">
+                        <h2 class="brand-text mb-0">Results Portal</h2>
+                    </a>
                 </li>
                 <li class="nav-item nav-toggle">
-                    <a class="nav-link modern-nav-toggle pr-0" data-toggle="collapse">
+                    <a class="nav-link modern-nav-toggle pr-0" data-toggle="collapse" aria-label="Toggle menu">
                         <i class="feather icon-x d-block d-xl-none font-medium-4 primary toggle-icon"></i>
                         <i class="toggle-icon feather icon-disc font-medium-4 d-none d-xl-block collapse-toggle-icon primary" data-ticon="icon-disc"></i>
                     </a>
@@ -319,69 +360,31 @@ $showSystemGroup = $gate->canAny(
         <div class="shadow-bottom"></div>
         <div class="main-menu-content">
             <ul class="navigation navigation-main" id="main-menu-navigation" data-menu="menu-navigation">
-                <?php if ($gate->can('dashboard.view')): ?>
-                    <li class="nav-item">
-                        <a href="dashboard.php"><i class="feather icon-home"></i><span class="menu-title" data-i18n="Dashboard">Dashboard</span></a>
-                    </li>
-                <?php endif; ?>
-
-                <?php if ($showStudentsGroup): ?>
-                    <li class="nav-item">
-                        <a href="#"><i class="fa fa-child"></i><span class="menu-title" data-i18n="Ecommerce">Students</span></a>
-                        <ul class="menu-content">
-                            <?php if ($gate->can('students.manage')): ?>
-                                <li><a href="dashboard.php?m=uploadstudents"><i class="feather icon-users"></i><span class="menu-item">Upload New Biodata</span></a></li>
-                            <?php endif; ?>
-                            <?php if ($gate->can('students.credentials')): ?>
-                                <li><a href="dashboard.php?m=credentials"><i class="fa fa-lock"></i><span class="menu-item">Upload New Credentials</span></a></li>
-                            <?php endif; ?>
-                            <?php if ($gate->canAny('complaints.manage', 'complaints.create', 'complaints.view_own')): ?>
-                                <li>
-                                    <a title="Student complaints" href="dashboard.php?m=complaints">
-                                        <i class="feather icon-align-left"></i>
-                                        <span class="menu-item">
-                                            Complaints<?php if ($gate->can('complaints.manage')): ?> (<?= $pendingcomplaints ?>)<?php endif; ?>
-                                        </span>
-                                    </a>
-                                </li>
-                            <?php endif; ?>
-                            <?php if ($gate->can('students.view')): ?>
-                                <li><a href="dashboard.php?m=students"><i class="fa fa-eye"></i><span class="menu-item">View/Edit</span></a></li>
-                            <?php endif; ?>
-                            <?php if ($gate->can('students.restrict')): ?>
-                                <li><a title="Set students who cannot view results" href="dashboard.php?m=restricted"><i class="fa fa-ban"></i><span class="menu-item">Upload Restricted Students</span></a></li>
-                            <?php endif; ?>
-                        </ul>
-                    </li>
-                <?php endif; ?>
-
-                <?php if ($showMarksGroup): ?>
-                    <li class="nav-item">
-                        <a href="#"><i class="fa fa-percent"></i><span class="menu-title" data-i18n="Ecommerce">Marks</span></a>
-                        <ul class="menu-content">
-                            <?php if ($gate->can('marks.upload')): ?>
-                                <li><a href="dashboard.php?m=uploadmarks"><i class="fa fa-cloud-upload"></i><span class="menu-item">Upload Marks</span></a></li>
-                            <?php endif; ?>
-                            <?php if ($gate->canAny('results.view_slips', 'results.view_own')): ?>
-                                <li><a href="dashboard.php?m=resultslips"><i class="fa fa-file-text-o"></i><span class="menu-item">Result Slips</span></a></li>
-                            <?php endif; ?>
-                        </ul>
-                    </li>
-                <?php endif; ?>
-
-                <?php if ($showSystemGroup): ?>
-                    <li class="nav-item">
-                        <a href="#"><i class="feather icon-settings"></i><span class="menu-title" data-i18n="Ecommerce">Setup/Management</span></a>
-                        <ul class="menu-content">
-                            <?php if ($gate->can('system.config')): ?>
-                                <li><a href="dashboard.php?m=acadtermyear"><i class="fa fa-cog"></i><span class="menu-item">Setup Year/Term</span></a></li>
-                            <?php endif; ?>
-                            <?php if ($gate->can('system.logs')): ?>
-                                <li><a href="dashboard.php?m=logs"><i class="fa fa-calendar"></i><span class="menu-item">System Logs</span></a></li>
-                            <?php endif; ?>
-                        </ul>
-                    </li>
-                <?php endif; ?>
+                <?php foreach ($visibleMenu as $item): ?>
+                    <?php if ($item['type'] === 'header'): ?>
+                        <li class="navigation-header"><span><?= $e($item['label']) ?></span></li>
+                    <?php elseif ($item['type'] === 'group'): ?>
+                        <li class="nav-item has-sub<?= $item['active'] ? ' open sidebar-group-active' : '' ?>">
+                            <a href="#"><i class="<?= $e($item['icon']) ?>"></i><span class="menu-title"><?= $e($item['label']) ?></span></a>
+                            <ul class="menu-content">
+                                <?php foreach ($item['children'] as $child): ?>
+                                    <li<?= $child['route'] === $m ? ' class="active"' : '' ?>>
+                                        <a href="<?= $e($routeUrl($child['route'])) ?>"><i class="feather icon-circle"></i><span class="menu-item"><?= $e($child['label']) ?></span></a>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </li>
+                    <?php else: ?>
+                        <li class="nav-item<?= $item['active'] ? ' active' : '' ?>">
+                            <a href="<?= $e($item['href'] ?? $routeUrl($item['route'])) ?>">
+                                <i class="<?= $e($item['icon']) ?>"></i><span class="menu-title"><?= $e($item['label']) ?></span>
+                                <?php if (!empty($item['badge'])): ?>
+                                    <span class="badge badge-pill badge-danger float-right mr-2"><?= (int) $item['badge'] ?></span>
+                                <?php endif; ?>
+                            </a>
+                        </li>
+                    <?php endif; ?>
+                <?php endforeach; ?>
             </ul>
         </div>
     </div>
@@ -392,17 +395,35 @@ $showSystemGroup = $gate->canAny(
         <div class="content-overlay"></div>
         <div class="header-navbar-shadow"></div>
         <div class="content-wrapper">
+            <!-- <div class="content-header row">
+                <div class="content-header-left col-12 mb-2">
+                    <div class="row breadcrumbs-top">
+                        <div class="col-12">
+                            <h2 class="content-header-title float-left mb-0<?= $m === '' ? ' border-0' : '' ?>"><?= $e($title) ?></h2>
+                            <?php if ($m !== ''): ?>
+                                <div class="breadcrumb-wrapper col-12">
+                                    <ol class="breadcrumb">
+                                        <li class="breadcrumb-item"><a href="dashboard.php">Home</a></li>
+                                        <li class="breadcrumb-item active"><?= $e($subtitle) ?></li>
+                                    </ol>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+            </div> -->
+
             <div class="content-body">
                 <?php if (!empty($_GET['emsg'])): ?>
                     <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                        <?= htmlspecialchars((string) $_GET['emsg'], ENT_QUOTES, 'UTF-8') ?>
+                        <?= $e($_GET['emsg']) ?>
                         <button type="button" class="close" data-dismiss="alert" aria-label="Close">
                             <span aria-hidden="true">&times;</span>
                         </button>
                     </div>
                 <?php elseif (!empty($_GET['msg'])): ?>
                     <div class="alert alert-success alert-dismissible fade show" role="alert">
-                        <?= htmlspecialchars((string) $_GET['msg'], ENT_QUOTES, 'UTF-8') ?>
+                        <?= $e($_GET['msg']) ?>
                         <button type="button" class="close" data-dismiss="alert" aria-label="Close">
                             <span aria-hidden="true">&times;</span>
                         </button>
@@ -428,7 +449,7 @@ $showSystemGroup = $gate->canAny(
                                         <p class="mb-1">
                                             Designed by <a href="http://www.fastwebcm.com" target="_blank" rel="noopener">FastWEB Cameroon</a>, Buea &ndash; S.W. Region
                                         </p>
-                                        <p class="mb-0 small" style="color: #495057;">
+                                        <p class="mb-0 small text-muted">
                                             Licensed to: <strong>Hibmat University Institute of Buea</strong>, South West Region, Buea
                                         </p>
                                     </div>
@@ -451,11 +472,10 @@ $showSystemGroup = $gate->canAny(
     <footer class="footer footer-static footer-light">
         <p class="clearfix blue-grey lighten-2 mb-0">
             <span class="float-md-left d-block d-md-inline-block mt-25">
-                COPYRIGHT &copy; <?= date('Y') ?>
-                <a class="text-bold-800 grey darken-2" href="https://fastwebcm.com" target="_blank">Designed by FastWEB Cameroon,</a>
-                All rights Reserved
+                &copy; <?= date('Y') ?>
+                <a class="text-bold-800 grey darken-2" href="https://fastwebcm.com" target="_blank" rel="noopener">FastWEB Cameroon</a>. All rights reserved.
             </span>
-            <button class="btn btn-primary btn-icon scroll-top" type="button"><i class="feather icon-arrow-up"></i></button>
+            <button class="btn btn-primary btn-icon scroll-top" type="button" aria-label="Back to top"><i class="feather icon-arrow-up"></i></button>
         </p>
     </footer>
     <!-- END: Footer-->
