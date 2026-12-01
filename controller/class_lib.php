@@ -25,17 +25,25 @@ class Login
         $sha1Pwd = sha1($rawPwd);
 
         if ($category == 'Student') {
-            $safeUser = mysqli_real_escape_string($link, (string) $user);
-            $query = "SELECT a.studentid, a.sregnum AS username, a.surname, a.othernames, a.spassword
-                      FROM student a
-                      WHERE a.sregnum = '{$safeUser}' AND a.sstatusid = 1
-                      LIMIT 1";
-
-            $result = mysqli_query($link, $query);
-            $row = $result ? mysqli_fetch_assoc($result) : null;
+            $stmtStu = mysqli_prepare(
+                $link,
+                'SELECT studentid, matriculationno, fullnames, password
+                 FROM tbl_uploadstudents
+                 WHERE LOWER(matriculationno) = LOWER(?)
+                 LIMIT 1'
+            );
+            $row = null;
+            if ($stmtStu) {
+                $userStr = (string) $user;
+                mysqli_stmt_bind_param($stmtStu, 's', $userStr);
+                mysqli_stmt_execute($stmtStu);
+                $res = mysqli_stmt_get_result($stmtStu);
+                $row = $res ? mysqli_fetch_assoc($res) : null;
+                mysqli_stmt_close($stmtStu);
+            }
 
             if ($row && (int) ($row['studentid'] ?? 0) > 0) {
-                $storedHash = (string) ($row['spassword'] ?? '');
+                $storedHash = (string) ($row['password'] ?? '');
                 $isModernHash = str_starts_with($storedHash, '$2y$') || str_starts_with($storedHash, '$argon2');
 
                 $valid = $isModernHash
@@ -46,7 +54,7 @@ class Login
                     if (!$isModernHash) {
                         $upgradedHash = password_hash($rawPwd, PASSWORD_DEFAULT);
                         $sid = (int) $row['studentid'];
-                        $stmtUpd = mysqli_prepare($link, 'UPDATE student SET spassword = ? WHERE studentid = ?');
+                        $stmtUpd = mysqli_prepare($link, 'UPDATE tbl_uploadstudents SET password = ? WHERE studentid = ?');
                         if ($stmtUpd) {
                             mysqli_stmt_bind_param($stmtUpd, 'si', $upgradedHash, $sid);
                             mysqli_stmt_execute($stmtUpd);
@@ -55,13 +63,14 @@ class Login
                     }
 
                     $this->studentid = (int) $row['studentid'];
-                    $this->surname = $row['surname'];
-                    $this->othernames = $row['othernames'];
+                    $this->surname = (string) ($row['fullnames'] ?? '');
+                    $this->othernames = '';
                     $this->position = 'Student';
-                    $this->regnum = $row['username'];
+                    $this->regnum = (string) ($row['matriculationno'] ?? '');
 
                     $this->teacherid = 0;
                     $this->encryptid = (int) $row['studentid'];
+                    $this->canlogin = 1;
                     $this->success = true;
                     return true;
                 }

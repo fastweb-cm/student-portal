@@ -75,7 +75,7 @@ if ($sessionCaptcha === '' || !hash_equals($sessionCaptcha, $postedCaptcha)) {
 
 // 1. Check if identifier matches a Student credential record
 $stmtStudent = $link->prepare(
-    'SELECT credentialid, matnum, email, password, status
+    'SELECT credentialid, matnum, email, password, status, prooffilepath
      FROM tbl_studentcredentials
      WHERE LOWER(matnum) = LOWER(?) OR LOWER(email) = LOWER(?)
      LIMIT 1'
@@ -127,14 +127,13 @@ if ($studentCred !== null) {
     $limiter->clear($bucketKey);
 
     $studentId = 0;
-    $surname = '';
-    $othernames = '';
+    $fullnames = '';
     $sregnum = $matnum;
 
     $stmtProfile = $link->prepare(
-        'SELECT studentid, sregnum, surname, othernames
-         FROM student
-         WHERE LOWER(sregnum) = LOWER(?)
+        'SELECT studentid, matriculationno, fullnames
+         FROM tbl_uploadstudents
+         WHERE LOWER(matriculationno) = LOWER(?)
          LIMIT 1'
     );
     if ($stmtProfile) {
@@ -144,22 +143,29 @@ if ($studentCred !== null) {
         $stmtProfile->close();
         if ($profileRow) {
             $studentId = (int) $profileRow['studentid'];
-            $sregnum = (string) ($profileRow['sregnum'] ?: $matnum);
-            $surname = (string) ($profileRow['surname'] ?? '');
-            $othernames = (string) ($profileRow['othernames'] ?? '');
+            $sregnum = (string) ($profileRow['matriculationno'] ?: $matnum);
+            $fullnames = trim((string) ($profileRow['fullnames'] ?? ''));
         }
+    }
+
+    // Resolve student photo path from prooffilepath
+    $photoPath = null;
+    $proofFile = basename((string) ($studentCred['prooffilepath'] ?? ''));
+    if ($proofFile !== '' && is_file(__DIR__ . '/../assets/uploads/avatars/' . $proofFile)) {
+        $photoPath = 'assets/uploads/avatars/' . $proofFile;
     }
 
     $effectiveUserId = $studentId > 0 ? $studentId : $credentialId;
 
     $auth->loginUser([
         'id' => $effectiveUserId,
-        'surname' => $surname !== '' ? $surname : $sregnum,
-        'othernames' => $othernames,
+        'surname' => $fullnames !== '' ? $fullnames : $sregnum,
+        'othernames' => '',
         'position' => 'Student',
     ], 'Student', $rememberMe);
 
     $auth->hydrateStudentSession($studentId, $sregnum, $email, $credentialId);
+    $_SESSION['photo'] = $photoPath;
 
     $logs->userid = $effectiveUserId;
     $logs->description = "Successful. Login as Student ({$sregnum})";
@@ -172,7 +178,7 @@ if ($studentCred !== null) {
     ];
     $logs->insert();
 
-    header('Location: ../dashboard.php?msg=' . urlencode('Welcome back!'));
+    header('Location: ../dashboard.php?m=profile&msg=' . urlencode('Welcome back!'));
     exit;
 }
 
@@ -214,10 +220,27 @@ $userPayload = [
 
 $auth->loginUser($userPayload, $role, $rememberMe);
 
-$logs->userid = (int) $login->teacherid;
+// Populate staff session photo from teacher.tphoto (or null)
+$staffPhoto = null;
+$tid = (int) $login->teacherid;
+if ($tid > 0) {
+    $stmtStaffPhoto = $link->prepare('SELECT tphoto FROM teacher WHERE teacherid = ? LIMIT 1');
+    if ($stmtStaffPhoto) {
+        $stmtStaffPhoto->bind_param('i', $tid);
+        $stmtStaffPhoto->execute();
+        $photoRow = $stmtStaffPhoto->get_result()?->fetch_assoc() ?: null;
+        $stmtStaffPhoto->close();
+        if (!empty($photoRow['tphoto'])) {
+            $staffPhoto = 'data:image/jpeg;base64,' . base64_encode((string) $photoRow['tphoto']);
+        }
+    }
+}
+$_SESSION['photo'] = $staffPhoto;
+
+$logs->userid = $tid;
 $logs->description = 'Successful. Login as ' . $role;
 $logs->context = ['username' => $username, 'role' => $role, 'ip' => $clientIp];
 $logs->insert();
 
-header('Location: ../dashboard.php');
+header('Location: ../dashboard.php?m=profile');
 exit;

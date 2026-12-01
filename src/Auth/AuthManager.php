@@ -240,31 +240,78 @@ class AuthManager
     private function loadUserRecord(string $userType, int $userId): ?array
     {
         if ($userType === 'Student') {
+            // First look up by tbl_uploadstudents.studentid, and fall back to tbl_studentcredentials.credentialid if needed
             $stmt = $this->db->prepare(
-                'SELECT studentid AS id, sregnum AS regnum, surname, othernames
-                 FROM student
-                 WHERE studentid = ? AND sstatusid = 1
-                 LIMIT 1'
+                'SELECT u.studentid AS id,
+                    u.matriculationno AS regnum,
+                    u.fullnames AS surname,
+                    c.credentialid,
+                    c.email,
+                    c.prooffilepath
+             FROM tbl_uploadstudents u
+             LEFT JOIN tbl_studentcredentials c
+               ON LOWER(c.matnum) = LOWER(u.matriculationno)
+             WHERE u.studentid = ?
+             LIMIT 1'
             );
-            if (!$stmt) {
-                return null;
+            $row = null;
+            if ($stmt) {
+                $stmt->bind_param('i', $userId);
+                $stmt->execute();
+                $row = $stmt->get_result()?->fetch_assoc() ?: null;
+                $stmt->close();
             }
-            $stmt->bind_param('i', $userId);
-            $stmt->execute();
-            $row = $stmt->get_result()?->fetch_assoc() ?: null;
-            $stmt->close();
+
+            if (!$row) {
+                $stmtCred = $this->db->prepare(
+                    'SELECT c.credentialid,
+                        c.matnum AS regnum,
+                        c.email,
+                        c.prooffilepath,
+                        u.studentid,
+                        u.fullnames AS surname
+                 FROM tbl_studentcredentials c
+                 LEFT JOIN tbl_uploadstudents u
+                   ON LOWER(u.matriculationno) = LOWER(c.matnum)
+                 WHERE c.credentialid = ?
+                 LIMIT 1'
+                );
+                if ($stmtCred) {
+                    $stmtCred->bind_param('i', $userId);
+                    $stmtCred->execute();
+                    $row = $stmtCred->get_result()?->fetch_assoc() ?: null;
+                    $stmtCred->close();
+                }
+            }
+
             if ($row) {
+                $resolvedStudentId = (int) ($row['studentid'] ?? $row['id'] ?? 0);
+                $resolvedCredId = (int) ($row['credentialid'] ?? 0);
+                $resolvedRegnum = (string) ($row['regnum'] ?? '');
+                $resolvedEmail = (string) ($row['email'] ?? '');
+
+                $row['id'] = $resolvedStudentId > 0 ? $resolvedStudentId : $resolvedCredId;
+                $row['othernames'] = '';
                 $row['position'] = 'Student';
-                $this->hydrateStudentSession((int) $row['id'], (string) ($row['regnum'] ?? ''));
+
+                $this->hydrateStudentSession($resolvedStudentId, $resolvedRegnum, $resolvedEmail, $resolvedCredId);
+
+                if (!empty($row['prooffilepath'])) {
+                    $avatarFile = basename((string) $row['prooffilepath']);
+                    if ($avatarFile !== '' && is_file(__DIR__ . '/../../assets/uploads/avatar/' . $avatarFile)) {
+                        $_SESSION['photo'] = 'assets/uploads/avatar/' . $avatarFile;
+                    }
+                }
             }
+
             return $row;
         }
 
         $stmt = $this->db->prepare(
-            'SELECT teacherid AS id, tsurname AS surname, tothernames, positionheld AS position, canlogin
-             FROM teacher
-             WHERE teacherid = ?
-             LIMIT 1'
+            'SELECT teacherid AS id, tsurname AS surname, tothernames, positionheld AS position, canlogin, tphoto
+         FROM teacher
+         WHERE teacherid = ?
+         LIMIT 1'
         );
         if (!$stmt) {
             return null;
@@ -276,6 +323,10 @@ class AuthManager
 
         if (!$row || (int) ($row['canlogin'] ?? 0) !== 1) {
             return null;
+        }
+
+        if (!empty($row['tphoto'])) {
+            $_SESSION['photo'] = 'data:image/jpeg;base64,' . base64_encode((string) $row['tphoto']);
         }
 
         return $row;
@@ -381,37 +432,50 @@ class AuthManager
         $resolvedCredId = $credentialId ?? (int) ($_SESSION['credential_id'] ?? 0);
         $resolvedStudentId = $studentId > 0 ? $studentId : (int) ($_SESSION['sid'] ?? 0);
 
-        if ($resolvedStudentId > 0 && ($resolvedMatnum === '' || $resolvedEmail === '' || (string) ($_SESSION['surname'] ?? '') === '')) {
-            $stmt = $this->db->prepare(
-                'SELECT s.studentid, s.sregnum, s.surname, s.othernames, c.credentialid, c.matnum, c.email
-             FROM student s
-             LEFT JOIN tbl_studentcredentials c
-               ON LOWER(c.matnum) = LOWER(s.sregnum)
-             WHERE s.studentid = ?
-             LIMIT 1'
-            );
+        if ($resolvedStudentId > 0 || $resolvedMatnum !== '') {
+            $sql = 'SELECT u.studentid,
+                       u.matriculationno,
+                       u.fullnames,
+                       c.credentialid,
+                       c.matnum AS cred_matnum,
+                       c.email AS cred_email,
+                       c.prooffilepath
+                FROM tbl_uploadstudents u
+                LEFT JOIN tbl_studentcredentials c
+                  ON LOWER(c.matnum) = LOWER(u.matriculationno)
+                WHERE ' . ($resolvedStudentId > 0 ? 'u.studentid = ?' : 'LOWER(u.matriculationno) = LOWER(?)') . '
+                LIMIT 1';
+
+            $stmt = $this->db->prepare($sql);
             if ($stmt) {
-                $stmt->bind_param('i', $resolvedStudentId);
+                if ($resolvedStudentId > 0) {
+                    $stmt->bind_param('i', $resolvedStudentId);
+                } else {
+                    $stmt->bind_param('s', $resolvedMatnum);
+                }
                 $stmt->execute();
                 $row = $stmt->get_result()?->fetch_assoc() ?: null;
                 $stmt->close();
 
                 if ($row) {
-                    $resolvedStudentId = (int) $row['studentid'];
+                    $resolvedStudentId = (int) ($row['studentid'] ?? $resolvedStudentId);
                     if ($resolvedMatnum === '') {
-                        $resolvedMatnum = (string) ($row['matnum'] ?: $row['sregnum'] ?: '');
+                        $resolvedMatnum = (string) ($row['matriculationno'] ?: $row['cred_matnum'] ?: '');
                     }
                     if ($resolvedEmail === '') {
-                        $resolvedEmail = (string) ($row['email'] ?? '');
+                        $resolvedEmail = (string) ($row['cred_email'] ?? '');
                     }
                     if ($resolvedCredId <= 0 && !empty($row['credentialid'])) {
                         $resolvedCredId = (int) $row['credentialid'];
                     }
-                    if ((string) ($_SESSION['surname'] ?? '') === '') {
-                        $_SESSION['surname'] = (string) ($row['surname'] ?? '');
+                    if ((string) ($_SESSION['surname'] ?? '') === '' && !empty($row['fullnames'])) {
+                        $_SESSION['surname'] = (string) $row['fullnames'];
                     }
-                    if ((string) ($_SESSION['othernames'] ?? '') === '') {
-                        $_SESSION['othernames'] = (string) ($row['othernames'] ?? '');
+                    if (!empty($row['prooffilepath'])) {
+                        $avatarFile = basename((string) $row['prooffilepath']);
+                        if ($avatarFile !== '' && is_file(__DIR__ . '/../../assets/uploads/avatar/' . $avatarFile)) {
+                            $_SESSION['photo'] = 'assets/uploads/avatar/' . $avatarFile;
+                        }
                     }
                 }
             }

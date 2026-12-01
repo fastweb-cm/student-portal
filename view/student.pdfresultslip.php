@@ -109,7 +109,7 @@ if ($numrows > 0) {
                                                                 
                                                                 </td>
                                                                 <td width="8%">
-                                                                    <img src="../buib-logo.jpg" style="width:100px;" />
+                                                                    <img src="../HUIb-logo.jpg" style="width:100px;" />
                                                                 </td>
                                                                 <td align="right" width="42%" valign="top">
                                                                 <table style="border-collapse:collapse; font-size:0.8em; margin-left:50px;" border="1" cellpadding="3">

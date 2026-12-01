@@ -81,10 +81,13 @@ unset($_SESSION['sessignup']);
 
 $data = $result['data'];
 
-// Optionally fetch student full name for a personalized greeting
+// Fetch student full name from tbl_uploadstudents for a personalized greeting
 $studentName = (string) $data['matnum'];
 $stmtName = $link->prepare(
-    'SELECT surname, othernames FROM student WHERE LOWER(sregnum) = LOWER(?) LIMIT 1'
+    'SELECT fullnames
+     FROM tbl_uploadstudents
+     WHERE LOWER(matriculationno) = LOWER(?)
+     LIMIT 1'
 );
 if ($stmtName) {
     $stmtName->bind_param('s', $data['matnum']);
@@ -92,7 +95,7 @@ if ($stmtName) {
     $nameRow = $stmtName->get_result()?->fetch_assoc() ?: null;
     $stmtName->close();
     if ($nameRow) {
-        $fullName = trim(((string) ($nameRow['surname'] ?? '')) . ' ' . ((string) ($nameRow['othernames'] ?? '')));
+        $fullName = trim((string) ($nameRow['fullnames'] ?? ''));
         if ($fullName !== '') {
             $studentName = $fullName;
         }

@@ -12,15 +12,15 @@ $auth = new AuthManager($link);
 $gate = $auth->gate();
 
 $m = strtolower(trim((string) ($_GET['m'] ?? '')));
-if ($m === 'dashboard') {
-    $m = '';
+if ($m === '' || $m === 'dashboard') {
+    $m = 'profile';
 }
-if ($m !== '' && !preg_match('/^[a-z0-9_-]+$/', $m)) {
+if (!preg_match('/^[a-z0-9_-]+$/', $m)) {
     $m = '__invalid__';
 }
 
 $routePermissions = [
-    ''               => 'dashboard.view',
+    'profile'        => 'profile.edit',
     'students'       => 'students.view',
     'uploadstudents' => 'students.manage',
     'credentials'    => 'students.credentials',
@@ -29,14 +29,13 @@ $routePermissions = [
     'uploadmarks'    => 'marks.upload',
     'restricted'     => 'students.restrict',
     'acadtermyear'   => 'system.config',
-    'profile'    => 'profile.edit',
     'logs'           => 'system.logs',
 ];
 
-$requiredPermissions = $routePermissions[$m] ?? 'dashboard.view';
+$requiredPermissions = $routePermissions[$m] ?? 'profile.edit';
 
-$title = 'My Dashboard';
-$subtitle = 'Dashboard';
+$title = 'Edit Profile';
+$subtitle = 'Profile Management';
 $pendingcomplaints = 0;
 $contentView = null;
 $renderInlineStudentHome = false;
@@ -44,7 +43,7 @@ $renderInlineStudentHome = false;
 (new MiddlewareRunner())->run(
     [
         new AuthMiddleware($auth, 'index.php'),
-        new PermissionMiddleware($auth, $requiredPermissions, 'dashboard.php'),
+        new PermissionMiddleware($auth, $requiredPermissions, 'dashboard.php?m=profile'),
     ],
     static function () use (
         $link,
@@ -97,10 +96,6 @@ $renderInlineStudentHome = false;
                 $title = 'System Logs';
                 $subtitle = 'Audit Logs';
                 break;
-            case '':
-                $title = 'My Dashboard';
-                $subtitle = 'Dashboard';
-                break;
             default:
                 $title = 'Not Found';
                 $subtitle = 'Page Not Found';
@@ -122,14 +117,7 @@ $renderInlineStudentHome = false;
         }
 
         $role = $gate->role();
-
-        // Unified dashboard home for Student role without needing a separate student.dashboard.php file
-        if ($m === '' && $role === 'Student') {
-            $renderInlineStudentHome = true;
-            return;
-        }
-
-        $slug = $m === '' ? 'dashboard' : $m;
+        $slug = $m;
         $rolePrefix = match ($role) {
             'Student' => 'student',
             'Teacher' => 'teacher',
@@ -157,7 +145,7 @@ $renderInlineStudentHome = false;
 // ---------------------------------------------------------------------------
 $e = static fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $routeUrl = static fn (string $route): string => $route === ''
-    ? 'dashboard.php'
+    ? 'dashboard.php?m=profile'
     : 'dashboard.php?m=' . rawurlencode($route);
 
 $displayName = trim((string) ($_SESSION['surname'] ?? '')) ?: 'User';
@@ -168,12 +156,9 @@ $initials = strtoupper(
 );
 
 // ---------------------------------------------------------------------------
-// Sidebar menu: one definition, filtered by permission, active state computed
-// 'can' = any one of these permissions shows the item
+// Sidebar menu: Dashboard item removed; Profile is default
 // ---------------------------------------------------------------------------
 $menu = [
-    ['type' => 'item', 'route' => '', 'label' => 'Dashboard', 'icon' => 'feather icon-home', 'can' => ['dashboard.view']],
-
     ['type' => 'header', 'label' => 'Academics'],
     ['type' => 'item', 'route' => 'resultslips', 'label' => 'Result Slips', 'icon' => 'feather icon-file-text', 'can' => ['results.view_slips', 'results.view_own']],
     ['type' => 'item', 'route' => 'uploadmarks', 'label' => 'Upload Marks', 'icon' => 'feather icon-upload-cloud', 'can' => ['marks.upload']],
@@ -252,7 +237,7 @@ foreach ($menu as $item) {
     <meta name="author" content="Dr. Achankeng P.">
     <title><?= $e($subtitle) ?> &bull; <?= $e($displayRole ?: 'Portal') ?> Panel</title>
     <link rel="apple-touch-icon" href="app-assets/images/ico/apple-icon-120.png">
-    <link rel="shortcut icon" type="image/x-icon" href="assets/img/buib-logo.png">
+    <link rel="shortcut icon" type="image/x-icon" href="assets/img/huib-logo.jpeg">
     <link href="https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600" rel="stylesheet">
 
     <!-- BEGIN: Vendor CSS-->
@@ -354,7 +339,7 @@ foreach ($menu as $item) {
             <ul class="nav navbar-nav flex-row">
                 <li class="nav-item mr-auto">
                     <a class="navbar-brand" href="dashboard.php">
-                        <img class="portal-logo" src="assets/img/buib-logo.png" alt="Logo">
+                        <img class="portal-logo" src="assets/img/huib-logo.jpeg" alt="Logo">
                         <h2 class="brand-text mb-0">Results Portal</h2>
                     </a>
                 </li>
@@ -449,7 +434,7 @@ foreach ($menu as $item) {
                                 <div class="card-content">
                                     <div class="card-body text-center">
                                         <p>
-                                            Welcome to the <strong>HUIB Online Results Manager (ORM)</strong> portal. This application is intended for BUIB students to view their current semester academic results and official result slips.
+                                            Welcome to the <strong>HUIB Online Results Manager (ORM)</strong> portal. This application is intended for HUIb students to view their current semester academic results and official result slips.
                                         </p>
                                         <p class="mb-2">
                                             Only results for the current semester are available online. Please download a PDF copy of your result slip and store it safely in your email or personal storage for future reference.
@@ -478,15 +463,15 @@ foreach ($menu as $item) {
     <div class="drag-target"></div>
 
     <!-- BEGIN: Footer-->
-    <footer class="footer footer-static footer-light">
-        <p class="clearfix blue-grey lighten-2 mb-0">
-            <span class="float-md-left d-block d-md-inline-block mt-25">
-                &copy; <?= date('Y') ?>
-                <a class="text-bold-800 grey darken-2" href="https://fastwebcm.com" target="_blank" rel="noopener">FastWEB Cameroon</a>. All rights reserved.
-            </span>
-            <button class="btn btn-primary btn-icon scroll-top" type="button" aria-label="Back to top"><i class="feather icon-arrow-up"></i></button>
-        </p>
-    </footer>
+<footer class="footer footer-static footer-light">
+    <p class="blue-grey lighten-2 mb-0 d-flex justify-content-center align-items-center position-relative">
+        <span class="mt-25 text-center">
+            &copy; <?= date('Y') ?>
+            <a class="text-bold-800 grey darken-2" href="https://fastwebcm.org" target="_blank" rel="noopener">FastWEB Cameroon</a>. All rights reserved.
+        </span>
+        <button class="btn btn-primary btn-icon scroll-top" type="button" aria-label="Back to top"><i class="feather icon-arrow-up"></i></button>
+    </p>
+</footer>
     <!-- END: Footer-->
 
     <!-- BEGIN: Vendor JS-->

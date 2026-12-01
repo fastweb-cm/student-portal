@@ -31,7 +31,7 @@ if ($_POST) {
     if (mysqli_affected_rows($link) > 0) {
         $_emailTo = $email;
         $_emailToName = $fullnames;
-        $_subject = 'Account Activation |BUIB Online Result Platform';
+        $_subject = 'Account Activation |HUIb Online Result Platform';
 
         //start of construction of email message
         $msg = '';
@@ -175,7 +175,7 @@ if ($_POST) {
                     <tr>
                         <td align="center" valign="top" style="padding: 36px 24px;">
                             <a href="https://myresult.biakahc.org" target="_blank" style="display: inline-block;">
-                                <img src="https://myresult.biakahc.org/buib-logo.png" alt="BUIB" border="0" width="60" style="display: block; width: 60px; max-width: 60px; min-width: 60px;">
+                                <img src="https://myresult.biakahc.org/huib-logo.jpeg" alt="HUIb" border="0" width="60" style="display: block; width: 60px; max-width: 60px; min-width: 60px;">
                             </a>
                         </td>
                     </tr>
@@ -226,7 +226,7 @@ if ($_POST) {
                     <!-- start copy -->
                     <tr>
                         <td align="left" bgcolor="#ffffff" style="padding: 24px; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px;">
-                            <p style="margin: 0;">Dear <b>' . $fullname . '</b>. You recently registered on <b>BUIB Student\'s results Management Platform</b> and requested for a resend of your Account Verification Email. Please to activate your account for the matricule number <b>[' . $matnum . ']</b>, click the [Verify Account] button below.
+                            <p style="margin: 0;">Dear <b>' . $fullname . '</b>. You recently registered on <b>HUIb Student\'s results Management Platform</b> and requested for a resend of your Account Verification Email. Please to activate your account for the matricule number <b>[' . $matnum . ']</b>, click the [Verify Account] button below.
                                 If you did not initiate the request, contact us at myresult@biakahc.org for your complaint.</p>
                         </td>
                     </tr>
@@ -301,7 +301,7 @@ if ($_POST) {
                                                     <!-- start permission -->
                                                     <tr>
                                                         <td align="center" bgcolor="#e9ecef" style="padding: 12px 24px; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; font-size: 14px; line-height: 20px; color: #666;">
-                                                            <p style="margin: 0;">You received this email because we received a request for Sign Up for an account on the BUIB Student\'s Results Platform (https://myresult.biakahc.org).
+                                                            <p style="margin: 0;">You received this email because we received a request for Sign Up for an account on the HUIb Student\'s Results Platform (https://myresult.biakahc.org).
                                                                 If you didn\'t make this request you can safely delete this email.</p>
                                                         </td>
                                                     </tr>
@@ -331,7 +331,7 @@ if ($_POST) {
                                 </body>
                                 </html>
                                 <center><b>
-                                        BUIB &nbsp;' . date('Y') . '</b>
+                                        HUIb &nbsp;' . date('Y') . '</b>
                                 </center>';
 
         //end of construction of email message

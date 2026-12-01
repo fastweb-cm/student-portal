@@ -206,13 +206,12 @@ class StudentAccountService
         }
 
         $studentId = 0;
-        $surname = '';
-        $othernames = '';
+        $fullnames = '';
 
         $stStmt = $this->db->prepare(
-            'SELECT studentid, surname, othernames
-             FROM student
-             WHERE LOWER(sregnum) = LOWER(?)
+            'SELECT studentid, fullnames
+             FROM tbl_uploadstudents
+             WHERE LOWER(matriculationno) = LOWER(?)
              LIMIT 1'
         );
         if ($stStmt) {
@@ -222,8 +221,7 @@ class StudentAccountService
             $stStmt->close();
             if ($stRow) {
                 $studentId = (int) $stRow['studentid'];
-                $surname = (string) ($stRow['surname'] ?? '');
-                $othernames = (string) ($stRow['othernames'] ?? '');
+                $fullnames = trim((string) ($stRow['fullnames'] ?? ''));
             }
         }
 
@@ -236,8 +234,8 @@ class StudentAccountService
                 'credential_id' => $credentialId,
                 'matnum' => $dbMatnum,
                 'email' => $dbEmail,
-                'surname' => $surname !== '' ? $surname : $dbMatnum,
-                'othernames' => $othernames,
+                'surname' => $fullnames !== '' ? $fullnames : $dbMatnum,
+                'othernames' => '',
                 'position' => 'Student',
             ],
         ];

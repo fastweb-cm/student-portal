@@ -127,7 +127,7 @@ $displayName = $isStudent
     ? trim((string) ($profile['fullnames'] ?? (($_SESSION['surname'] ?? '') . ' ' . ($_SESSION['othernames'] ?? ''))))
     : trim(((string) ($profile['title_name'] ?? '')) . ' ' . ((string) ($profile['tsurname'] ?? '')) . ' ' . ((string) ($profile['tothernames'] ?? '')));
 
-$avatarSrc = 'assets/img/buib-logo.png';
+$avatarSrc = 'assets/img/huib-logo.jpeg';
 if ($isStudent && !empty($profile['prooffilepath'])) {
     $avatarFile = basename((string) $profile['prooffilepath']);
     if ($avatarFile !== '' && is_file(__DIR__ . '/../assets/uploads/avatars/' . $avatarFile)) {

@@ -15,7 +15,7 @@ class GuestMiddleware
     public function handle(callable $next): mixed
     {
         if ($this->auth->isAuthenticated()) {
-            header('Location: dashboard.php');
+            header('Location: dashboard.php?m=profile');
             exit;
         }
 

@@ -189,7 +189,7 @@ if ($_POST) {
                     <tr>
                         <td align="center" valign="top" style="padding: 36px 24px;">
                             <a href="https://myresult.biakahc.org" target="_blank" style="display: inline-block;">
-                                <img src="https://myresult.biakahc.org/buib-logo.png" alt="BUIB" border="0" width="60" style="display: block; width: 60px; max-width: 60px; min-width: 60px;">
+                                <img src="https://myresult.biakahc.org/huib-logo.jpeg" alt="HUIb" border="0" width="60" style="display: block; width: 60px; max-width: 60px; min-width: 60px;">
                             </a>
                         </td>
                     </tr>
@@ -240,7 +240,7 @@ if ($_POST) {
                     <!-- start copy -->
                     <tr>
                         <td align="left" bgcolor="#ffffff" style="padding: 24px; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px;">
-                            <p style="margin: 0;">Dear <b>' . $fullnames . '</b>. The email associated to your account on the <b>BUIB Student\'s results Management Platform</b> as been changed by the System Admin to <b>' . $email . '</b>. Due to this change your account will need verification. Please to verify your account for the matricule number <b>[' . $matnum . ']</b>, click the [Verify Account] button below.
+                            <p style="margin: 0;">Dear <b>' . $fullnames . '</b>. The email associated to your account on the <b>HUIb Student\'s results Management Platform</b> as been changed by the System Admin to <b>' . $email . '</b>. Due to this change your account will need verification. Please to verify your account for the matricule number <b>[' . $matnum . ']</b>, click the [Verify Account] button below.
                                 If you did not initiate the request, contact us at myresult@biakahc.org for your complaint.</p>
                         </td>
                     </tr>
@@ -306,7 +306,7 @@ if ($_POST) {
                     <!-- start permission -->
                     <tr>
                         <td align="center" bgcolor="#e9ecef" style="padding: 12px 24px; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; font-size: 14px; line-height: 20px; color: #666;">
-                            <p style="margin: 0;">You received this email because the System Admin changed your Email associated to the BUIB Student\'s Results Platform (https://myresult.biakahc.org).
+                            <p style="margin: 0;">You received this email because the System Admin changed your Email associated to the HUIb Student\'s Results Platform (https://myresult.biakahc.org).
                                 If you didn\'t make this request you can safely delete this email.</p>
                         </td>
                     </tr>
@@ -336,7 +336,7 @@ if ($_POST) {
 </body>
 </html>
 <center><b>
-        BUIB &nbsp;' . date('Y') . '</b>
+        HUIb &nbsp;' . date('Y') . '</b>
 </center>';
 
         //end of construction of email message

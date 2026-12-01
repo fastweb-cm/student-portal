@@ -66,11 +66,17 @@ $targetEmail = '';
 $recipientName = '';
 $resolvedIdentifier = $identifier;
 
+$accountType = null;
+$accountId = 0;
+$targetEmail = '';
+$recipientName = '';
+$resolvedIdentifier = $identifier;
+
 // 1. Check Student credentials
 $stmtStudent = $link->prepare(
-    'SELECT c.credentialid, c.matnum, c.email, c.status, s.surname, s.othernames
+    'SELECT c.credentialid, c.matnum, c.email, c.status, u.fullnames
      FROM tbl_studentcredentials c
-     LEFT JOIN student s ON LOWER(s.sregnum) = LOWER(c.matnum)
+     LEFT JOIN tbl_uploadstudents u ON LOWER(u.matriculationno) = LOWER(c.matnum)
      WHERE LOWER(c.matnum) = LOWER(?) OR LOWER(c.email) = LOWER(?)
      LIMIT 1'
 );
@@ -85,7 +91,7 @@ if ($stmtStudent) {
         $accountId = (int) $row['credentialid'];
         $targetEmail = trim((string) $row['email']);
         $resolvedIdentifier = (string) ($row['matnum'] ?: $identifier);
-        $recipientName = trim(((string) ($row['surname'] ?? '')) . ' ' . ((string) ($row['othernames'] ?? '')));
+        $recipientName = trim((string) ($row['fullnames'] ?? ''));
     }
 }
 
