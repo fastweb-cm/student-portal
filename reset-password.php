@@ -133,83 +133,61 @@ if (!in_array($selectedType, ['student', 'staff'], true)) {
                                                 }
 ?>
 
-                                                <form action="controller/action.resetpwd.php" method="post">
+                                                <form action="controller/reset_password.php" method="post">
                                                     <input type="hidden" name="account_type" value="<?php echo htmlspecialchars($selectedType, ENT_QUOTES, 'UTF-8'); ?>">
 
-                                                    <?php if ($prefillAccount !== ''): ?>
-                                                        <input type="hidden" name="account" value="<?php echo $prefillAccount; ?>">
-                                                    <?php else: ?>
-                                                        <fieldset class="form-label-group form-group position-relative has-icon-left">
-                                                            <input type="text"
-                                                                   class="form-control"
-                                                                   name="account"
-                                                                   id="reset-account"
-                                                                   placeholder="Matricule, Username, or Email"
-                                                                   required>
-                                                            <div class="form-control-position">
-                                                                <i class="feather icon-user"></i>
-                                                            </div>
-                                                            <label for="reset-account">Matricule, Username, or Email *</label>
-                                                        </fieldset>
-                                                    <?php endif; ?>
-
-                                                    <fieldset class="form-label-group form-group position-relative has-icon-left">
-                                                        <input type="text"
+                                                    <input type="hidden"
                                                                class="form-control"
                                                                name="token"
                                                                id="reset-token"
                                                                value="<?php echo $token; ?>"
                                                                placeholder="Reset Token / Code"
                                                                required>
-                                                        <div class="form-control-position">
-                                                            <i class="feather icon-key"></i>
-                                                        </div>
-                                                        <label for="reset-token">Reset Token / Code *</label>
-                                                    </fieldset>
 
                                                     <fieldset class="form-label-group form-group position-relative has-icon-left">
-                                                        <input type="password"
-                                                               class="form-control pr-3"
-                                                               name="password"
-                                                               id="new-password"
-                                                               placeholder="New Password"
-                                                               minlength="6"
-                                                               required>
-                                                        <div class="form-control-position">
-                                                            <i class="feather icon-lock"></i>
-                                                        </div>
-                                                        <button type="button"
-                                                                class="password-toggle-icon"
-                                                                data-toggle="password"
-                                                                data-target="#new-password"
-                                                                aria-label="Show password"
-                                                                aria-pressed="false">
-                                                            <i class="feather icon-eye"></i>
-                                                        </button>
-                                                        <label for="new-password">New Password *</label>
-                                                    </fieldset>
+    <input type="password"
+           class="form-control pr-3"
+           name="password"
+           id="new-password"
+           placeholder="New Password"
+           minlength="6"
+           required>
+    <div class="form-control-position">
+        <i class="feather icon-lock"></i>
+    </div>
+    <button type="button"
+            class="password-toggle-icon"
+            data-toggle="password"
+            data-target="#new-password"
+            aria-label="Show password"
+            aria-pressed="false">
+        <i class="feather icon-eye"></i>
+    </button>
+    <label for="new-password">New Password *</label>
+</fieldset>
 
-                                                    <fieldset class="form-label-group form-group position-relative has-icon-left">
-                                                        <input type="password"
-                                                               class="form-control pr-3"
-                                                               name="cpassword"
-                                                               id="confirm-new-password"
-                                                               placeholder="Confirm New Password"
-                                                               minlength="6"
-                                                               required>
-                                                        <div class="form-control-position">
-                                                            <i class="feather icon-lock"></i>
-                                                        </div>
-                                                        <button type="button"
-                                                                class="password-toggle-icon"
-                                                                data-toggle="password"
-                                                                data-target="#confirm-new-password"
-                                                                aria-label="Show password"
-                                                                aria-pressed="false">
-                                                            <i class="feather icon-eye"></i>
-                                                        </button>
-                                                        <label for="confirm-new-password">Confirm New Password *</label>
-                                                    </fieldset>
+<fieldset class="form-label-group form-group position-relative has-icon-left">
+    <input type="password"
+           class="form-control pr-3"
+           name="cpassword"
+           id="confirm-new-password"
+           data-password-match="#new-password"
+           placeholder="Confirm New Password"
+           minlength="6"
+           required>
+    <div class="form-control-position">
+        <i class="feather icon-lock"></i>
+    </div>
+    <button type="button"
+            class="password-toggle-icon"
+            data-toggle="password"
+            data-target="#confirm-new-password"
+            aria-label="Show password"
+            aria-pressed="false">
+        <i class="feather icon-eye"></i>
+    </button>
+    <label for="confirm-new-password">Confirm New Password *</label>
+</fieldset>
 
                                                     <button type="submit" class="btn btn-primary btn-block">
                                                         Update Password

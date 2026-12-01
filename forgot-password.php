@@ -148,11 +148,11 @@ $prefillAccount = htmlspecialchars((string) ($_GET['account'] ?? ''), ENT_QUOTES
                                                 }
 ?>
 
-                                                <form action="controller/forgotpassword.php" method="post">
+                                                <form action="controller/forgot_password.php" method="post">
                                                     <fieldset class="form-label-group form-group position-relative has-icon-left">
                                                         <input type="text"
                                                                class="form-control"
-                                                               name="account"
+                                                               name="username"
                                                                id="recovery-account"
                                                                value="<?php echo $prefillAccount; ?>"
                                                                placeholder="Matricule, Username, or Email"
