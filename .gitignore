@@ -19,3 +19,4 @@ logs/
 # Uploaded profile avatars
 assets/uploads/*
 !assets/uploads/.gitkeep
+deploy_key.*
