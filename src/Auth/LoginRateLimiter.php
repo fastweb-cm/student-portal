@@ -44,7 +44,23 @@ class LoginRateLimiter
 
         $stmt->bind_param('s', $bucketKey);
         $stmt->execute();
-        $row = $stmt->get_result()?->fetch_assoc() ?: null;
+        $stmt->store_result();
+
+        $row = null;
+        if ($stmt->num_rows > 0) {
+            $attempts = 0;
+            $windowStartedAt = null;
+            $lockedUntil = null;
+            $stmt->bind_result($attempts, $windowStartedAt, $lockedUntil);
+            if ($stmt->fetch()) {
+                $row = [
+                    'attempts' => $attempts,
+                    'window_started_at' => $windowStartedAt,
+                    'locked_until' => $lockedUntil,
+                ];
+            }
+        }
+        $stmt->free_result();
         $stmt->close();
 
         if (!$row) {
@@ -90,7 +106,25 @@ class LoginRateLimiter
 
         $stmt->bind_param('s', $bucketKey);
         $stmt->execute();
-        $row = $stmt->get_result()?->fetch_assoc() ?: null;
+        $stmt->store_result();
+
+        $row = null;
+        if ($stmt->num_rows > 0) {
+            $id = 0;
+            $attempts = 0;
+            $windowStartedAt = null;
+            $lockedUntil = null;
+            $stmt->bind_result($id, $attempts, $windowStartedAt, $lockedUntil);
+            if ($stmt->fetch()) {
+                $row = [
+                    'id' => $id,
+                    'attempts' => $attempts,
+                    'window_started_at' => $windowStartedAt,
+                    'locked_until' => $lockedUntil,
+                ];
+            }
+        }
+        $stmt->free_result();
         $stmt->close();
 
         if (!$row) {
