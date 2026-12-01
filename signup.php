@@ -214,6 +214,8 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
                                                                        id="signup-cpassword"
                                                                        name="cpassword"
                                                                        placeholder="Confirm Password"
+                                                                       data-password-match="#signup-password"
+                                                                       data-password-feedback="#signup-password-match-msg"
                                                                        minlength="6"
                                                                        required>
                                                                 <div class="form-control-position">
@@ -228,6 +230,7 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
                                                                     <i class="feather icon-eye"></i>
                                                                 </button>
                                                                 <label for="signup-cpassword">Confirm Password *</label>
+                                                                <small id="signup-password-match-msg" class="d-block small" aria-live="polite"></small>
                                                             </fieldset>
                                                         </div>
                                                     </div>
@@ -270,7 +273,7 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
     <!-- END: Theme JS-->
 
     <!-- BEGIN: Page JS-->
-    <script src="assets/js/password-toggle.js"></script>
+    <script src="assets/js/auth-password-controls.js"></script>
     <!-- END: Page JS-->
 
     <!--Start of Tawk.to Script-->

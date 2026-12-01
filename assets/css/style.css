@@ -11,7 +11,7 @@ PLACE HERE YOUR OWN SCSS CODES AND IF NEEDED, OVERRIDE THE STYLES FROM THE OTHER
 WE WILL RELEASE FUTURE UPDATES SO IN ORDER TO NOT OVERWRITE YOUR STYLES IT'S BETTER LIKE THIS.  */
 .password-toggle-icon {
     position: absolute;
-    top: 50%;
+    top: 20px;
     right: 12px;
     transform: translateY(-50%);
     cursor: pointer;
@@ -29,4 +29,11 @@ WE WILL RELEASE FUTURE UPDATES SO IN ORDER TO NOT OVERWRITE YOUR STYLES IT'S BET
 .password-toggle-icon:focus {
     color: #212529;
     outline: none;
+}
+.form-label-group input.form-control.is-invalid,
+.form-label-group input.form-control.is-valid,
+.was-validated .form-label-group input.form-control:invalid,
+.was-validated .form-label-group input.form-control:valid {
+    background-image: none;
+    padding-right: 2.25rem;
 }

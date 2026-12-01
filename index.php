@@ -220,7 +220,7 @@ if (isset($_GET['emsg']) && $_GET['emsg'] !== '') {
     <!-- END: Theme JS-->
 
     <!-- BEGIN: Page JS-->
-    <script src="assets/js/password-toggle.js"></script>
+    <script src="assets/js/auth-password-controls.js"></script>
     <!-- END: Page JS-->
 </body>
 <!-- END: Body-->
