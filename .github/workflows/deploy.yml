@@ -1,68 +1,37 @@
-# name: Deploy PHP to Servers
+name: Deploy PHP to Servers
 
-# on:
-#     push:
-#         branches: [main]
+on:
+    push:
+        branches: [main]
 
-# jobs:
-#     deploy-primary:
-#         name: Deploy to Primary Domain
-#         runs-on: ubuntu-latest
-#         steps:
-#             - uses: actions/checkout@v3
+jobs:
+    deploy-primary:
+        name: Deploy to Primary Domain
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v3
 
-#             - name: Deploy via rsync
-#               uses: easingthemes/ssh-deploy@main
-#               with:
-#                   SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-#                   REMOTE_HOST: ${{ secrets.SSH_HOST }}
-#                   REMOTE_USER: ${{ secrets.SSH_USER }}
-#                   REMOTE_PORT: 21098
-#                   SOURCE: "./"
-#                   TARGET: "/home/fastxrdj/ssec.online/"
-#                   ARGS: "-rltgoDzvO --delete --exclude='.env' --exclude='.htaccess' --exclude='error_log' --exclude='php.ini' --exclude='.user.ini'"
+            - name: Deploy via rsync
+              uses: easingthemes/ssh-deploy@main
+              with:
+                  SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+                  REMOTE_HOST: ${{ secrets.SSH_HOST }}
+                  REMOTE_USER: ${{ secrets.SSH_USER }}
+                  REMOTE_PORT: 21098
+                  SOURCE: './'
+                  TARGET: '/home/hibmpwxa/portal.hibmat.cm/'
+                  ARGS: "-rltgoDzvO --delete --exclude='.env' --exclude='.htaccess' --exclude='error_log' --exclude='php.ini' --exclude='.user.ini' --exclude='assets/uploads/avatar/'"
 
-#             - name: Install Dependencies
-#               uses: appleboy/ssh-action@master
-#               with:
-#                   host: ${{ secrets.SSH_HOST }}
-#                   username: ${{ secrets.SSH_USER }}
-#                   key: ${{ secrets.SSH_PRIVATE_KEY }}
-#                   port: 21098
-#                   script: |
-#                       cd /home/fastxrdj/ssec.online/
-#                       if [ ! -f "composer.phar" ]; then
-#                         curl -sS https://getcomposer.org/installer | php
-#                       fi
-#                       php composer.phar install --no-dev --optimize-autoloader
-
-#     deploy-subdomain:
-#         name: Deploy to Subdomain
-#         runs-on: ubuntu-latest
-#         steps:
-#             - uses: actions/checkout@v3
-
-#             - name: Deploy via rsync
-#               uses: easingthemes/ssh-deploy@main
-#               with:
-#                   SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-#                   REMOTE_HOST: ${{ secrets.SSH_HOST }}
-#                   REMOTE_USER: ${{ secrets.SSH_USER }}
-#                   REMOTE_PORT: 21098
-#                   SOURCE: "./"
-#                   TARGET: "/home/fastxrdj/seplus.acadpack.fastwebcm.org/"
-#                   ARGS: "-rltgoDzvO --delete --exclude='.env' --exclude='.htaccess' --exclude='error_log' --exclude='php.ini' --exclude='.user.ini'"
-
-#             - name: Install Dependencies
-#               uses: appleboy/ssh-action@master
-#               with:
-#                   host: ${{ secrets.SSH_HOST }}
-#                   username: ${{ secrets.SSH_USER }}
-#                   key: ${{ secrets.SSH_PRIVATE_KEY }}
-#                   port: 21098
-#                   script: |
-#                       cd /home/fastxrdj/seplus.acadpack.fastwebcm.org/
-#                       if [ ! -f "composer.phar" ]; then
-#                         curl -sS https://getcomposer.org/installer | php
-#                       fi
-#                       php composer.phar install --no-dev --optimize-autoloader
+            - name: Install Dependencies
+              uses: appleboy/ssh-action@master
+              with:
+                  host: ${{ secrets.SSH_HOST }}
+                  username: ${{ secrets.SSH_USER }}
+                  key: ${{ secrets.SSH_PRIVATE_KEY }}
+                  port: 21098
+                  script: |
+                      cd /home/hibmpwxa/portal.hibmat.cm/
+                      if [ ! -f "composer.phar" ]; then
+                        curl -sS https://getcomposer.org/installer | php
+                      fi
+                      php composer.phar install --no-dev --optimize-autoloader
