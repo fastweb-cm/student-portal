@@ -79,18 +79,20 @@ if ($db) {
                     <div class="col-xl-8 col-11 d-flex justify-content-center">
                         <div class="card bg-authentication rounded-0 mb-0">
                             <div class="row m-0">
-                                <div class="col-lg-6 d-lg-block d-none text-center align-self-center px-1 py-0">
-                                    <img src="assets/img/buib-logo.png" alt="BUIB LOGO">
-                                    <h3>Upload & Published Students' Marks</h3>
-                                </div>
+                                <!-- Left column -->
+<div class="col-lg-6 d-lg-block d-none text-center align-self-center px-1 py-0">
+    <img src="assets/img/buib-logo.png" alt="BUIB LOGO">
+    <h3 class="mt-1">Academic Results &amp; Records Portal</h3>
+    <p class="px-2 mb-0" style="color: #495057;">Continuous assessment, examination marks, and official result slips.</p>
+</div>
                                 <div class="col-lg-6 col-12 p-0">
                                     <div class="card rounded-0 mb-0 px-2">
                                         <div class="card-header pb-1">
-                                            <div class="card-title">
-                                                <h3 class="mb-0" style="color:blue;">HUIB Online Results Manager <span style="color:black;">Admin</span><span style="color:red;">Panel</span></h3>
-                                                <hr />
-                                            </div>
-                                        </div>
+    <div class="card-title">
+        <h3 class="mb-0" style="color:blue;">HUIB Results <span style="color:black;">Portal</span> <span style="color:red;">Sign In</span></h3>
+        <hr />
+    </div>
+</div>
                                         <!-- <p class="px-2">Welcome back, please login to continue. <br /><span style="color:red;">Warning! Unauthorized Access to this platform is purnishable by Cameroon's Law.</span></p> -->
                                         <?php
                                         if (isset($_GET['emsg'])) {
@@ -115,37 +117,50 @@ if ($db) {
                                                     </fieldset>
 
                                                     <fieldset class="form-label-group position-relative has-icon-left">
-                                                        <input type="password" class="form-control" id="user-password" name="pwd" placeholder="Password" required>
-                                                        <div class="form-control-position">
-                                                            <i class="feather icon-lock"></i>
-                                                        </div>
-                                                        <label for="user-password">Password</label>
-                                                    </fieldset>
+    <input type="password" class="form-control pr-3" id="user-password" name="pwd" placeholder="Password" required>
+    <div class="form-control-position">
+        <i class="feather icon-lock"></i>
+    </div>
+    <button type="button"
+            class="password-toggle-icon"
+            data-toggle="password"
+            data-target="#user-password"
+            aria-label="Show password"
+            aria-pressed="false">
+        <i class="feather icon-eye"></i>
+    </button>
+    <label for="user-password">Password</label>
+</fieldset>
 
-                                                    <div class="form-group">
-                                                        <label>
-                                                            <input type="checkbox" name="remember_me" value="1">
-                                                            Remember me
-                                                        </label>
-                                                    </div>
+                                                    <div class="form-group d-flex justify-content-between align-items-center">
+    <fieldset class="checkbox mb-0">
+        <div class="vs-checkbox-con vs-checkbox-primary">
+            <input type="checkbox" name="remember_me" id="remember-me" value="1">
+            <span class="vs-checkbox">
+                <span class="vs-checkbox--check">
+                    <i class="vs-icon feather icon-check"></i>
+                </span>
+            </span>
+            <span class="">Remember me</span>
+        </div>
+    </fieldset>
+    <div class="text-right">
+        <a href="forgot-password.php" class="card-link">Forgot Password?</a>
+    </div>
+</div>
 
-                                                    <fieldset>
-                                                        <img src="captcha/captcha.php" alt="Captcha Image" />
-                                                        <br><br>
+<fieldset class="form-group mb-2">
+    <img src="captcha/captcha.php" alt="Captcha Image" class="mb-1 d-block" />
+    <input type="text" class="form-control" name="captcha" placeholder="Enter Security Code" required />
+</fieldset>
 
-                                                        <input type="text" name="captcha" placeholder="Enter Security Code" required />
-                                                    </fieldset>
-
-                                                    <button type="submit" class="btn btn-primary float-left btn-inline col-md-6 col-12">Login</button>
-                                                    <!-- <button type="reset" class="btn btn-outline-primary float-left btn-inline">Clear</button> -->
+<button type="submit" class="btn btn-primary float-left btn-inline col-12">Login</button>
 
                                                 </form>
                                             </div>
                                         </div>
                                         <div class="login-footer">
-                                            <div class="divider">
-                                                <div class="divider-text">OR</div>
-                                            </div>
+                                            
                                         </div>
                                     </div>
                                 </div>
@@ -175,6 +190,7 @@ if ($db) {
     <!-- END: Theme JS-->
 
     <!-- BEGIN: Page JS-->
+    <script src="assets/js/password-toggle.js"></script>
     <!-- END: Page JS-->
 
 </body>
