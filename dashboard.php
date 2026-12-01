@@ -20,17 +20,17 @@ if ($m !== '' && !preg_match('/^[a-z0-9_-]+$/', $m)) {
 }
 
 $routePermissions = [
-    ''              => 'dashboard.view',
-    'students'      => 'students.view',
+    ''               => 'dashboard.view',
+    'students'       => 'students.view',
     'uploadstudents' => 'students.manage',
-    'credentials'   => 'students.credentials',
-    'complaints'    => ['complaints.manage', 'complaints.view_own', 'complaints.create'],
-    'resultslips'   => ['results.view_slips', 'results.view_own'],
-    'uploadmarks'   => 'marks.upload',
-    'restricted'    => 'students.restrict',
-    'acadtermyear'  => 'system.config',
-    'editprofile'   => 'profile.edit',
-    'logs'          => 'system.logs',
+    'credentials'    => 'students.credentials',
+    'complaints'     => ['complaints.manage', 'complaints.view_own', 'complaints.create'],
+    'resultslips'    => ['results.view_slips', 'results.view_own'],
+    'uploadmarks'    => 'marks.upload',
+    'restricted'     => 'students.restrict',
+    'acadtermyear'   => 'system.config',
+    'editprofile'    => 'profile.edit',
+    'logs'           => 'system.logs',
 ];
 
 $requiredPermissions = $routePermissions[$m] ?? 'dashboard.view';
@@ -38,14 +38,24 @@ $requiredPermissions = $routePermissions[$m] ?? 'dashboard.view';
 $title = 'My Dashboard';
 $subtitle = 'Dashboard';
 $pendingcomplaints = 0;
-$contentView = 'view/error-404.php';
+$contentView = null;
+$renderInlineStudentHome = false;
 
 (new MiddlewareRunner())->run(
     [
         new AuthMiddleware($auth, 'index.php'),
         new PermissionMiddleware($auth, $requiredPermissions, 'dashboard.php'),
     ],
-    static function () use ($link, $gate, $m, &$title, &$subtitle, &$pendingcomplaints, &$contentView): void {
+    static function () use (
+        $link,
+        $gate,
+        $m,
+        &$title,
+        &$subtitle,
+        &$pendingcomplaints,
+        &$contentView,
+        &$renderInlineStudentHome
+    ): void {
         switch ($m) {
             case 'students':
                 $title = 'Upload/Edit Students';
@@ -111,8 +121,16 @@ $contentView = 'view/error-404.php';
             return;
         }
 
+        $role = $gate->role();
+
+        // Unified dashboard home for Student role without needing a separate student.dashboard.php file
+        if ($m === '' && $role === 'Student') {
+            $renderInlineStudentHome = true;
+            return;
+        }
+
         $slug = $m === '' ? 'dashboard' : $m;
-        $rolePrefix = match ($gate->role()) {
+        $rolePrefix = match ($role) {
             'Student' => 'student',
             'Teacher' => 'teacher',
             default => 'admin',
@@ -375,7 +393,52 @@ $showSystemGroup = $gate->canAny(
         <div class="header-navbar-shadow"></div>
         <div class="content-wrapper">
             <div class="content-body">
-                <?php include __DIR__ . '/' . $contentView; ?>
+                <?php if (!empty($_GET['emsg'])): ?>
+                    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                        <?= htmlspecialchars((string) $_GET['emsg'], ENT_QUOTES, 'UTF-8') ?>
+                        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                <?php elseif (!empty($_GET['msg'])): ?>
+                    <div class="alert alert-success alert-dismissible fade show" role="alert">
+                        <?= htmlspecialchars((string) $_GET['msg'], ENT_QUOTES, 'UTF-8') ?>
+                        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                <?php endif; ?>
+
+                <?php if ($renderInlineStudentHome): ?>
+                    <section class="row justify-content-center">
+                        <div class="col-xl-8 col-lg-10 col-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h4 class="card-title">About Product</h4>
+                                </div>
+                                <div class="card-content">
+                                    <div class="card-body text-center">
+                                        <p>
+                                            Welcome to the <strong>HUIB Online Results Manager (ORM)</strong> portal. This application is intended for BUIB students to view their current semester academic results and official result slips.
+                                        </p>
+                                        <p class="mb-2">
+                                            Only results for the current semester are available online. Please download a PDF copy of your result slip and store it safely in your email or personal storage for future reference.
+                                        </p>
+                                        <hr />
+                                        <p class="mb-1">
+                                            Designed by <a href="http://www.fastwebcm.com" target="_blank" rel="noopener">FastWEB Cameroon</a>, Buea &ndash; S.W. Region
+                                        </p>
+                                        <p class="mb-0 small" style="color: #495057;">
+                                            Licensed to: <strong>Hibmat University Institute of Buea</strong>, South West Region, Buea
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                <?php elseif ($contentView !== null): ?>
+                    <?php include __DIR__ . '/' . $contentView; ?>
+                <?php endif; ?>
             </div>
         </div>
     </div>

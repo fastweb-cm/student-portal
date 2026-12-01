@@ -255,6 +255,7 @@ class AuthManager
             $stmt->close();
             if ($row) {
                 $row['position'] = 'Student';
+                $this->hydrateStudentSession((int) $row['id'], (string) ($row['regnum'] ?? ''));
             }
             return $row;
         }
@@ -365,5 +366,66 @@ class AuthManager
         $stmt->close();
 
         return $slugs;
+    }
+
+    public function hydrateStudentSession(
+        int $studentId = 0,
+        ?string $matnum = null,
+        ?string $email = null,
+        ?int $credentialId = null
+    ): void {
+        $this->ensureSessionStarted();
+
+        $resolvedMatnum = trim((string) ($matnum ?? ($_SESSION['matnum'] ?? $_SESSION['sregnum'] ?? '')));
+        $resolvedEmail = trim((string) ($email ?? ($_SESSION['student_email'] ?? '')));
+        $resolvedCredId = $credentialId ?? (int) ($_SESSION['credential_id'] ?? 0);
+        $resolvedStudentId = $studentId > 0 ? $studentId : (int) ($_SESSION['sid'] ?? 0);
+
+        if ($resolvedStudentId > 0 && ($resolvedMatnum === '' || $resolvedEmail === '' || (string) ($_SESSION['surname'] ?? '') === '')) {
+            $stmt = $this->db->prepare(
+                'SELECT s.studentid, s.sregnum, s.surname, s.othernames, c.credentialid, c.matnum, c.email
+             FROM student s
+             LEFT JOIN tbl_studentcredentials c
+               ON LOWER(c.matnum) = LOWER(s.sregnum)
+             WHERE s.studentid = ?
+             LIMIT 1'
+            );
+            if ($stmt) {
+                $stmt->bind_param('i', $resolvedStudentId);
+                $stmt->execute();
+                $row = $stmt->get_result()?->fetch_assoc() ?: null;
+                $stmt->close();
+
+                if ($row) {
+                    $resolvedStudentId = (int) $row['studentid'];
+                    if ($resolvedMatnum === '') {
+                        $resolvedMatnum = (string) ($row['matnum'] ?: $row['sregnum'] ?: '');
+                    }
+                    if ($resolvedEmail === '') {
+                        $resolvedEmail = (string) ($row['email'] ?? '');
+                    }
+                    if ($resolvedCredId <= 0 && !empty($row['credentialid'])) {
+                        $resolvedCredId = (int) $row['credentialid'];
+                    }
+                    if ((string) ($_SESSION['surname'] ?? '') === '') {
+                        $_SESSION['surname'] = (string) ($row['surname'] ?? '');
+                    }
+                    if ((string) ($_SESSION['othernames'] ?? '') === '') {
+                        $_SESSION['othernames'] = (string) ($row['othernames'] ?? '');
+                    }
+                }
+            }
+        }
+
+        $_SESSION['sid'] = $resolvedStudentId;
+        $_SESSION['credential_id'] = $resolvedCredId;
+        $_SESSION['matnum'] = $resolvedMatnum;
+        $_SESSION['sregnum'] = $resolvedMatnum;
+        $_SESSION['student_email'] = $resolvedEmail;
+        $_SESSION['auth'] = [
+            'credential' => $resolvedCredId,
+            'matnum' => $resolvedMatnum,
+            'email' => $resolvedEmail,
+        ];
     }
 }
