@@ -84,7 +84,28 @@ $studentCred = null;
 if ($stmtStudent) {
     $stmtStudent->bind_param('ss', $username, $username);
     $stmtStudent->execute();
-    $studentCred = $stmtStudent->get_result()?->fetch_assoc() ?: null;
+    $stmtStudent->store_result();
+
+    if ($stmtStudent->num_rows > 0) {
+        $cCredentialId = 0;
+        $cMatnum = '';
+        $cEmail = '';
+        $cPassword = '';
+        $cStatus = '';
+        $cProofFilePath = '';
+        $stmtStudent->bind_result($cCredentialId, $cMatnum, $cEmail, $cPassword, $cStatus, $cProofFilePath);
+        if ($stmtStudent->fetch()) {
+            $studentCred = [
+                'credentialid' => $cCredentialId,
+                'matnum' => $cMatnum,
+                'email' => $cEmail,
+                'password' => $cPassword,
+                'status' => $cStatus,
+                'prooffilepath' => $cProofFilePath,
+            ];
+        }
+    }
+    $stmtStudent->free_result();
     $stmtStudent->close();
 }
 
@@ -139,13 +160,21 @@ if ($studentCred !== null) {
     if ($stmtProfile) {
         $stmtProfile->bind_param('s', $matnum);
         $stmtProfile->execute();
-        $profileRow = $stmtProfile->get_result()?->fetch_assoc() ?: null;
-        $stmtProfile->close();
-        if ($profileRow) {
-            $studentId = (int) $profileRow['studentid'];
-            $sregnum = (string) ($profileRow['matriculationno'] ?: $matnum);
-            $fullnames = trim((string) ($profileRow['fullnames'] ?? ''));
+        $stmtProfile->store_result();
+
+        if ($stmtProfile->num_rows > 0) {
+            $pStudentId = 0;
+            $pMatriculationNo = '';
+            $pFullnames = '';
+            $stmtProfile->bind_result($pStudentId, $pMatriculationNo, $pFullnames);
+            if ($stmtProfile->fetch()) {
+                $studentId = (int) $pStudentId;
+                $sregnum = (string) ($pMatriculationNo ?: $matnum);
+                $fullnames = trim((string) ($pFullnames ?? ''));
+            }
         }
+        $stmtProfile->free_result();
+        $stmtProfile->close();
     }
 
     // Resolve student photo path from prooffilepath
@@ -228,11 +257,17 @@ if ($tid > 0) {
     if ($stmtStaffPhoto) {
         $stmtStaffPhoto->bind_param('i', $tid);
         $stmtStaffPhoto->execute();
-        $photoRow = $stmtStaffPhoto->get_result()?->fetch_assoc() ?: null;
-        $stmtStaffPhoto->close();
-        if (!empty($photoRow['tphoto'])) {
-            $staffPhoto = 'data:image/jpeg;base64,' . base64_encode((string) $photoRow['tphoto']);
+        $stmtStaffPhoto->store_result();
+
+        if ($stmtStaffPhoto->num_rows > 0) {
+            $tPhoto = null;
+            $stmtStaffPhoto->bind_result($tPhoto);
+            if ($stmtStaffPhoto->fetch() && !empty($tPhoto)) {
+                $staffPhoto = 'data:image/jpeg;base64,' . base64_encode((string) $tPhoto);
+            }
         }
+        $stmtStaffPhoto->free_result();
+        $stmtStaffPhoto->close();
     }
 }
 $_SESSION['photo'] = $staffPhoto;

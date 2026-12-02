@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth;
 
 use mysqli;
+use mysqli_stmt;
 
 class AuthManager
 {
@@ -13,6 +14,71 @@ class AuthManager
 
     public function __construct(private mysqli $db)
     {
+    }
+
+    /**
+     * Fetch a single associative row from a prepared statement without requiring mysqlnd.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function fetchAssoc(mysqli_stmt $stmt): ?array
+    {
+        $stmt->store_result();
+        if ($stmt->num_rows < 1) {
+            $stmt->free_result();
+            return null;
+        }
+
+        $meta = $stmt->result_metadata();
+        if (!$meta) {
+            $stmt->free_result();
+            return null;
+        }
+
+        $row = [];
+        $bindParams = [];
+        while ($field = $meta->fetch_field()) {
+            $row[$field->name] = null;
+            $bindParams[] = &$row[$field->name];
+        }
+        $meta->free();
+
+        $stmt->bind_result(...$bindParams);
+        $fetched = $stmt->fetch();
+        $stmt->free_result();
+
+        if ($fetched !== true) {
+            return null;
+        }
+
+        return $row;
+    }
+
+    /**
+     * Fetch all values of the first column from a prepared statement without requiring mysqlnd.
+     *
+     * @return string[]
+     */
+    private function fetchAllStrings(mysqli_stmt $stmt): array
+    {
+        $stmt->store_result();
+        if ($stmt->num_rows < 1) {
+            $stmt->free_result();
+            return [];
+        }
+
+        $value = null;
+        $stmt->bind_result($value);
+
+        $values = [];
+        while ($stmt->fetch() === true) {
+            if ($value !== null) {
+                $values[] = (string) $value;
+            }
+        }
+
+        $stmt->free_result();
+        return $values;
     }
 
     public function ensureSessionStarted(): void
@@ -165,8 +231,7 @@ class AuthManager
 
         $stmt->bind_param('s', $selector);
         $stmt->execute();
-        $res = $stmt->get_result();
-        $tokenRow = $res ? $res->fetch_assoc() : null;
+        $tokenRow = $this->fetchAssoc($stmt);
         $stmt->close();
 
         if (!$tokenRow) {
@@ -258,7 +323,7 @@ class AuthManager
             if ($stmt) {
                 $stmt->bind_param('i', $userId);
                 $stmt->execute();
-                $row = $stmt->get_result()?->fetch_assoc() ?: null;
+                $row = $this->fetchAssoc($stmt);
                 $stmt->close();
             }
 
@@ -279,7 +344,7 @@ class AuthManager
                 if ($stmtCred) {
                     $stmtCred->bind_param('i', $userId);
                     $stmtCred->execute();
-                    $row = $stmtCred->get_result()?->fetch_assoc() ?: null;
+                    $row = $this->fetchAssoc($stmtCred);
                     $stmtCred->close();
                 }
             }
@@ -318,7 +383,7 @@ class AuthManager
         }
         $stmt->bind_param('i', $userId);
         $stmt->execute();
-        $row = $stmt->get_result()?->fetch_assoc() ?: null;
+        $row = $this->fetchAssoc($stmt);
         $stmt->close();
 
         if (!$row || (int) ($row['canlogin'] ?? 0) !== 1) {
@@ -406,14 +471,7 @@ class AuthManager
 
         $stmt->bind_param('s', $roleName);
         $stmt->execute();
-        $result = $stmt->get_result();
-
-        $slugs = [];
-        if ($result) {
-            while ($row = $result->fetch_assoc()) {
-                $slugs[] = (string) $row['slug'];
-            }
-        }
+        $slugs = $this->fetchAllStrings($stmt);
         $stmt->close();
 
         return $slugs;
@@ -454,7 +512,7 @@ class AuthManager
                     $stmt->bind_param('s', $resolvedMatnum);
                 }
                 $stmt->execute();
-                $row = $stmt->get_result()?->fetch_assoc() ?: null;
+                $row = $this->fetchAssoc($stmt);
                 $stmt->close();
 
                 if ($row) {

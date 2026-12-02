@@ -90,16 +90,23 @@ $stmtName = $link->prepare(
      LIMIT 1'
 );
 if ($stmtName) {
-    $stmtName->bind_param('s', $data['matnum']);
+    $lookupMatnum = (string) $data['matnum'];
+    $stmtName->bind_param('s', $lookupMatnum);
     $stmtName->execute();
-    $nameRow = $stmtName->get_result()?->fetch_assoc() ?: null;
-    $stmtName->close();
-    if ($nameRow) {
-        $fullName = trim((string) ($nameRow['fullnames'] ?? ''));
-        if ($fullName !== '') {
-            $studentName = $fullName;
+    $stmtName->store_result();
+
+    if ($stmtName->num_rows > 0) {
+        $fullnames = null;
+        $stmtName->bind_result($fullnames);
+        if ($stmtName->fetch()) {
+            $fullName = trim((string) ($fullnames ?? ''));
+            if ($fullName !== '') {
+                $studentName = $fullName;
+            }
         }
     }
+    $stmtName->free_result();
+    $stmtName->close();
 }
 
 $mailer = new MailerService();

@@ -5,11 +5,50 @@ declare(strict_types=1);
 namespace App\Auth;
 
 use mysqli;
+use mysqli_stmt;
 
 class StudentAccountService
 {
     public function __construct(private mysqli $db)
     {
+    }
+
+    /**
+     * Fetch a single associative row from a prepared statement without requiring mysqlnd.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function fetchAssoc(mysqli_stmt $stmt): ?array
+    {
+        $stmt->store_result();
+        if ($stmt->num_rows < 1) {
+            $stmt->free_result();
+            return null;
+        }
+
+        $meta = $stmt->result_metadata();
+        if (!$meta) {
+            $stmt->free_result();
+            return null;
+        }
+
+        $row = [];
+        $bindParams = [];
+        while ($field = $meta->fetch_field()) {
+            $row[$field->name] = null;
+            $bindParams[] = &$row[$field->name];
+        }
+        $meta->free();
+
+        $stmt->bind_result(...$bindParams);
+        $fetched = $stmt->fetch();
+        $stmt->free_result();
+
+        if ($fetched !== true) {
+            return null;
+        }
+
+        return $row;
     }
 
     public function generateActivationCode(int $length = 6): string
@@ -61,7 +100,7 @@ class StudentAccountService
 
         $stmt->bind_param('s', $cleanMatnum);
         $stmt->execute();
-        $row = $stmt->get_result()?->fetch_assoc() ?: null;
+        $row = $this->fetchAssoc($stmt);
         $stmt->close();
 
         if (!$row) {
@@ -153,7 +192,7 @@ class StudentAccountService
 
         $stmt->bind_param('s', $cleanMatnum);
         $stmt->execute();
-        $row = $stmt->get_result()?->fetch_assoc() ?: null;
+        $row = $this->fetchAssoc($stmt);
         $stmt->close();
 
         if (!$row) {
@@ -217,7 +256,7 @@ class StudentAccountService
         if ($stStmt) {
             $stStmt->bind_param('s', $dbMatnum);
             $stStmt->execute();
-            $stRow = $stStmt->get_result()?->fetch_assoc() ?: null;
+            $stRow = $this->fetchAssoc($stStmt);
             $stStmt->close();
             if ($stRow) {
                 $studentId = (int) $stRow['studentid'];

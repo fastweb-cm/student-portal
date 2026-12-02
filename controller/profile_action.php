@@ -33,12 +33,18 @@ if ($isStudent && $credentialId <= 0 && $matnum !== '') {
     if ($stmt) {
         $stmt->bind_param('s', $matnum);
         $stmt->execute();
-        $row = $stmt->get_result()?->fetch_assoc();
-        $stmt->close();
-        if ($row) {
-            $credentialId = (int) $row['credentialid'];
-            $_SESSION['credential_id'] = $credentialId;
+        $stmt->store_result();
+
+        if ($stmt->num_rows > 0) {
+            $foundCredId = 0;
+            $stmt->bind_result($foundCredId);
+            if ($stmt->fetch()) {
+                $credentialId = (int) $foundCredId;
+                $_SESSION['credential_id'] = $credentialId;
+            }
         }
+        $stmt->free_result();
+        $stmt->close();
     }
 }
 
@@ -153,9 +159,17 @@ if ($action === 'update_photo') {
         if ($stmtOld) {
             $stmtOld->bind_param('i', $credentialId);
             $stmtOld->execute();
-            $oldRow = $stmtOld->get_result()?->fetch_assoc();
+            $stmtOld->store_result();
+
+            if ($stmtOld->num_rows > 0) {
+                $dbProofFilePath = null;
+                $stmtOld->bind_result($dbProofFilePath);
+                if ($stmtOld->fetch()) {
+                    $oldFilename = (string) ($dbProofFilePath ?? '');
+                }
+            }
+            $stmtOld->free_result();
             $stmtOld->close();
-            $oldFilename = (string) ($oldRow['prooffilepath'] ?? '');
         }
 
         $stmt = $link->prepare('UPDATE tbl_studentcredentials SET prooffilepath = ?, datemodified = CURDATE() WHERE credentialid = ?');
@@ -267,7 +281,16 @@ if ($action === 'change_password') {
         if ($stmt) {
             $stmt->bind_param('i', $credentialId);
             $stmt->execute();
-            $credRow = $stmt->get_result()?->fetch_assoc();
+            $stmt->store_result();
+
+            if ($stmt->num_rows > 0) {
+                $dbPassword = null;
+                $stmt->bind_result($dbPassword);
+                if ($stmt->fetch()) {
+                    $credRow = ['password' => $dbPassword];
+                }
+            }
+            $stmt->free_result();
             $stmt->close();
         }
 
@@ -302,7 +325,16 @@ if ($action === 'change_password') {
         if ($stmt) {
             $stmt->bind_param('i', $teacherId);
             $stmt->execute();
-            $staffRow = $stmt->get_result()?->fetch_assoc();
+            $stmt->store_result();
+
+            if ($stmt->num_rows > 0) {
+                $dbTeacherPassword = null;
+                $stmt->bind_result($dbTeacherPassword);
+                if ($stmt->fetch()) {
+                    $staffRow = ['tpassword' => $dbTeacherPassword];
+                }
+            }
+            $stmt->free_result();
             $stmt->close();
         }
 

@@ -49,7 +49,28 @@ $resetRow = null;
 if ($stmt) {
     $stmt->bind_param('s', $tokenHash);
     $stmt->execute();
-    $resetRow = $stmt->get_result()?->fetch_assoc() ?: null;
+    $stmt->store_result();
+
+    if ($stmt->num_rows > 0) {
+        $rId = 0;
+        $rAccountType = '';
+        $rAccountId = 0;
+        $rIdentifier = '';
+        $rExpiresAt = '';
+        $rUsedAt = null;
+        $stmt->bind_result($rId, $rAccountType, $rAccountId, $rIdentifier, $rExpiresAt, $rUsedAt);
+        if ($stmt->fetch()) {
+            $resetRow = [
+                'id' => $rId,
+                'account_type' => $rAccountType,
+                'account_id' => $rAccountId,
+                'identifier' => $rIdentifier,
+                'expires_at' => $rExpiresAt,
+                'used_at' => $rUsedAt,
+            ];
+        }
+    }
+    $stmt->free_result();
     $stmt->close();
 }
 

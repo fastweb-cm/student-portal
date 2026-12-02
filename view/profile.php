@@ -8,6 +8,44 @@ include_once __DIR__ . '/../controller/class_lib.php';
 
 use App\Auth\AuthManager;
 
+/**
+ * Fetch a single associative row from a mysqli_stmt without requiring mysqlnd.
+ *
+ * @return array<string, mixed>|null
+ */
+function fetchSingleAssoc(mysqli_stmt $stmt): ?array
+{
+    $stmt->store_result();
+    if ($stmt->num_rows < 1) {
+        $stmt->free_result();
+        return null;
+    }
+
+    $meta = $stmt->result_metadata();
+    if (!$meta) {
+        $stmt->free_result();
+        return null;
+    }
+
+    $row = [];
+    $bindParams = [];
+    while ($field = $meta->fetch_field()) {
+        $row[$field->name] = null;
+        $bindParams[] = &$row[$field->name];
+    }
+    $meta->free();
+
+    $stmt->bind_result(...$bindParams);
+    $fetched = $stmt->fetch();
+    $stmt->free_result();
+
+    if ($fetched !== true) {
+        return null;
+    }
+
+    return $row;
+}
+
 $auth = new AuthManager($link);
 if (!$auth->isAuthenticated()) {
     header('Location: index.php?loginrequest=1');
@@ -31,7 +69,7 @@ if ($isStudent) {
         if ($stmtC) {
             $stmtC->bind_param('i', $credId);
             $stmtC->execute();
-            $cRow = $stmtC->get_result()?->fetch_assoc();
+            $cRow = fetchSingleAssoc($stmtC);
             $stmtC->close();
             if ($cRow) {
                 $matnum = trim((string) ($cRow['matnum'] ?? ''));
@@ -57,7 +95,7 @@ if ($isStudent) {
         if ($stmt) {
             $stmt->bind_param('s', $matnum);
             $stmt->execute();
-            $profile = $stmt->get_result()?->fetch_assoc() ?: [];
+            $profile = fetchSingleAssoc($stmt) ?? [];
             $stmt->close();
         }
 
@@ -71,7 +109,7 @@ if ($isStudent) {
             if ($stmtFallback) {
                 $stmtFallback->bind_param('s', $matnum);
                 $stmtFallback->execute();
-                $profile = $stmtFallback->get_result()?->fetch_assoc() ?: [];
+                $profile = fetchSingleAssoc($stmtFallback) ?? [];
                 $stmtFallback->close();
             }
         }
@@ -85,7 +123,7 @@ if ($isStudent) {
         if ($stmtRes) {
             $stmtRes->bind_param('s', $matnum);
             $stmtRes->execute();
-            $restriction = $stmtRes->get_result()?->fetch_assoc() ?: null;
+            $restriction = fetchSingleAssoc($stmtRes);
             $stmtRes->close();
         }
     }
@@ -102,7 +140,7 @@ if ($isStudent) {
     if ($stmt) {
         $stmt->bind_param('i', $tid);
         $stmt->execute();
-        $profile = $stmt->get_result()?->fetch_assoc() ?: [];
+        $profile = fetchSingleAssoc($stmt) ?? [];
         $stmt->close();
     }
 

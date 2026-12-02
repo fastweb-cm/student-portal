@@ -38,7 +38,6 @@ $rateStatus = $limiter->check($bucketKey);
 
 if (!$rateStatus['allowed']) {
     $minutes = max(1, (int) ceil($rateStatus['retry_after'] / 60));
-    $minutes = max(1, (int) ceil($rateStatus['retry_after'] / 60));
     $logs->description = "Rate limited account recovery attempt for {$identifier}";
     $logs->context = ['username' => $identifier, 'ip' => $clientIp, 'retry_after' => $rateStatus['retry_after']];
     $logs->insert();
@@ -66,12 +65,6 @@ $targetEmail = '';
 $recipientName = '';
 $resolvedIdentifier = $identifier;
 
-$accountType = null;
-$accountId = 0;
-$targetEmail = '';
-$recipientName = '';
-$resolvedIdentifier = $identifier;
-
 // 1. Check Student credentials
 $stmtStudent = $link->prepare(
     'SELECT c.credentialid, c.matnum, c.email, c.status, u.fullnames
@@ -83,7 +76,27 @@ $stmtStudent = $link->prepare(
 if ($stmtStudent) {
     $stmtStudent->bind_param('ss', $identifier, $identifier);
     $stmtStudent->execute();
-    $row = $stmtStudent->get_result()?->fetch_assoc() ?: null;
+    $stmtStudent->store_result();
+
+    $row = null;
+    if ($stmtStudent->num_rows > 0) {
+        $sCredentialId = 0;
+        $sMatnum = '';
+        $sEmail = '';
+        $sStatus = '';
+        $sFullnames = null;
+        $stmtStudent->bind_result($sCredentialId, $sMatnum, $sEmail, $sStatus, $sFullnames);
+        if ($stmtStudent->fetch()) {
+            $row = [
+                'credentialid' => $sCredentialId,
+                'matnum' => $sMatnum,
+                'email' => $sEmail,
+                'status' => $sStatus,
+                'fullnames' => $sFullnames,
+            ];
+        }
+    }
+    $stmtStudent->free_result();
     $stmtStudent->close();
 
     if ($row && strtolower(trim((string) ($row['status'] ?? ''))) !== 'disabled' && !empty($row['email'])) {
@@ -106,7 +119,31 @@ if ($accountType === null) {
     if ($stmtStaff) {
         $stmtStaff->bind_param('sss', $identifier, $identifier, $identifier);
         $stmtStaff->execute();
-        $staffRow = $stmtStaff->get_result()?->fetch_assoc() ?: null;
+        $stmtStaff->store_result();
+
+        $staffRow = null;
+        if ($stmtStaff->num_rows > 0) {
+            $tTeacherId = 0;
+            $tUsername = '';
+            $tRegnum = '';
+            $tEmail = '';
+            $tSurname = '';
+            $tOthernames = '';
+            $tCanLogin = 0;
+            $stmtStaff->bind_result($tTeacherId, $tUsername, $tRegnum, $tEmail, $tSurname, $tOthernames, $tCanLogin);
+            if ($stmtStaff->fetch()) {
+                $staffRow = [
+                    'teacherid' => $tTeacherId,
+                    'tusername' => $tUsername,
+                    'tregnum' => $tRegnum,
+                    'email' => $tEmail,
+                    'tsurname' => $tSurname,
+                    'tothernames' => $tOthernames,
+                    'canlogin' => $tCanLogin,
+                ];
+            }
+        }
+        $stmtStaff->free_result();
         $stmtStaff->close();
 
         if ($staffRow && (int) ($staffRow['canlogin'] ?? 0) === 1 && !empty($staffRow['email'])) {
