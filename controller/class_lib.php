@@ -1,7 +1,7 @@
 <?php
 
 date_default_timezone_set('Africa/Douala');
-include('../model/rcs_config.php');
+require_once __DIR__ . '/../model/rcs_config.php';
 
 class Login
 {
