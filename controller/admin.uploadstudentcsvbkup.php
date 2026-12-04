@@ -14,7 +14,7 @@ $ustudent = new uploadstudent();
 //Array ( [studentsbiodatacsv] => Array ( [name] => sample_students_biodata.csv [type] => text/csv [tmp_name] => /Applications/MAMP/tmp/php/phpJXgihh [error] => 0 [size] => 862 ) )
 if (isset($_POST['btnUploadStudentBiodata'])) {
     if ($_FILES['studentsbiodatacsv']['type'] != 'text/csv') {
-        header('location:../admin.home.php?m=uploadstudents&emsg=File type must be .CSV');
+        header('location:../dashboard.php?m=uploadstudents&emsg=File type must be .CSV');
         exit;
     }
     $skipexisting = $_POST['skipexisting']; //don't modify existing
@@ -103,5 +103,5 @@ $_SESSION['error'] = $error;
 $_SESSION['errorrecord'] = $errorrecord;
 
 $msg = "Inserted: $inserted  Updated: $updated   Skipped: $skipped Found Errors: $founderrors";
-header("location:../admin.home.php?m=uploadstudents&msg=$msg");
+header("location:../dashboard.php?m=uploadstudents&msg=$msg");
 exit;

@@ -124,11 +124,24 @@ $renderInlineStudentHome = false;
             default => 'admin',
         };
 
-        $candidates = [
-            __DIR__ . "/view/{$rolePrefix}.{$slug}.php",
-            __DIR__ . "/view/admin.{$slug}.php",
-            __DIR__ . "/view/{$slug}.php",
-        ];
+        $candidates = match (true) {
+            $slug === 'resultslips' && $role === 'Student' => [
+                __DIR__ . '/view/student.resultslip.php',
+                __DIR__ . '/view/student.resultslips.php',
+                __DIR__ . '/view/admin.resultslips.php',
+                __DIR__ . '/view/resultslips.php',
+            ],
+            $slug === 'resultslips' => [
+                __DIR__ . '/view/admin.resultslips.php',
+                __DIR__ . "/view/{$rolePrefix}.resultslips.php",
+                __DIR__ . '/view/resultslips.php',
+            ],
+            default => [
+                __DIR__ . "/view/{$rolePrefix}.{$slug}.php",
+                __DIR__ . "/view/admin.{$slug}.php",
+                __DIR__ . "/view/{$slug}.php",
+            ],
+        };
 
         $contentView = 'view/error-404.php';
         foreach ($candidates as $candidate) {
@@ -235,7 +248,7 @@ foreach ($menu as $item) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="">
     <meta name="author" content="Dr. Achankeng P.">
-    <title><?= $e($subtitle) ?> &bull; <?= $e($displayRole ?: 'Portal') ?> Panel</title>
+    <title><?= $e($subtitle) ?> &bull; <?= $e($displayRole ?: 'Portal') ?> Portal</title>
     <link rel="apple-touch-icon" href="app-assets/images/ico/apple-icon-120.png">
     <link rel="shortcut icon" type="image/x-icon" href="assets/img/huib-logo.jpeg">
     <link href="https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600" rel="stylesheet">
@@ -289,7 +302,7 @@ foreach ($menu as $item) {
                                 <a class="nav-link nav-menu-main menu-toggle hidden-xs" href="#" aria-label="Open menu"><i class="ficon feather icon-menu"></i></a>
                             </li>
                         </ul>
-                        <span class="navbar-page-title d-none d-md-inline-block"><?= $e($displayRole ?: 'Portal') ?> Panel</span>
+                        <span class="navbar-page-title d-none d-md-inline-block"><?= $e($displayRole ?: 'Portal') ?> Portal</span>
                     </div>
 
 <?php $sessionPhoto = trim((string) ($_SESSION['photo'] ?? '')); ?>

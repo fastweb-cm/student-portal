@@ -29,7 +29,7 @@ if ($_POST) {
 
     if ($teacher->tpassword != $oldpassword) {
         //old password mismatch
-        header('location: ../admin.home.php?m=editprofile&emsg=Operation Fail. Old password was wrong.');
+        header('location: ../dashboard.php?m=editprofile&emsg=Operation Fail. Old password was wrong.');
         exit;
     }
 
@@ -40,11 +40,11 @@ if ($_POST) {
     $teacher->tpassword = $newpassword;
     $teacher->update($teacherid);
 
-    header('location: ../admin.home.php?m=editprofile&msg=Update Successful!');
+    header('location: ../dashboard.php?m=editprofile&msg=Update Successful!');
     exit;
 } else {
     //no post
 
-    header('location: ../admin.home.php?m=editprofile');
+    header('location: ../dashboard.php?m=editprofile');
     exit;
 }

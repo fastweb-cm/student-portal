@@ -1,111 +1,184 @@
 <?php
 
+declare(strict_types=1);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+
 if (empty($_SESSION['aid'])) {
-    header("location:../index.php?msg=Session Expired, or Permission denied");
+    header('Location: ../index.php?msg=' . urlencode('Session Expired, or Permission denied'));
     exit;
 }
-include("../model/rcs_config.php");
-unset($_SESSION['error']);
-unset($_SESSION['errorrecord']);
-if (isset($_POST['btnUploadRestrictedStudents'])) {
-    if ($_FILES['restrictedstudentscsv']['type'] != 'text/csv') {
-        header("location:../admin.home.php?m=restricted&emsg=File type must be .CSV");
+
+unset($_SESSION['error'], $_SESSION['errorrecord']);
+include_once __DIR__ . '/../config/rcs_config.php';
+
+if (!isset($_POST['btnUploadStudentBiodata'])) {
+    header('Location: ../dashboard.php?m=uploadstudents');
+    exit;
+}
+
+$file = $_FILES['studentsbiodatacsv'] ?? null;
+if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || empty($file['tmp_name'])) {
+    header('Location: ../dashboard.php?m=uploadstudents&emsg=' . urlencode('Please select a valid .CSV file to upload.'));
+    exit;
+}
+
+$ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+$mime = strtolower((string) ($file['type'] ?? ''));
+$allowedMimes = ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', ''];
+
+if ($ext !== 'csv' || !in_array($mime, $allowedMimes, true)) {
+    header('Location: ../dashboard.php?m=uploadstudents&emsg=' . urlencode('File type must be .CSV'));
+    exit;
+}
+
+if (!isset($link) || !($link instanceof mysqli)) {
+    header('Location: ../dashboard.php?m=uploadstudents&emsg=' . urlencode('Database connection unavailable.'));
+    exit;
+}
+
+$skipexisting = !empty($_POST['skipexisting']);
+
+$handle = @fopen((string) $file['tmp_name'], 'rb');
+if ($handle === false) {
+    header('Location: ../dashboard.php?m=uploadstudents&emsg=' . urlencode('Unable to read uploaded CSV file.'));
+    exit;
+}
+
+// Consume header row
+fgetcsv($handle, 1000, ',');
+
+$sn = 0;
+$updated = 0;
+$inserted = 0;
+$skipped = 0;
+$founderrors = 0;
+$unmodified = 0;
+$error = [];
+$errorrecord = [];
+
+$expectedCols = 12;
+
+$normalizeDate = static function (string $raw): string {
+    $raw = trim(strip_tags($raw));
+    if ($raw === '') {
+        return '';
+    }
+    if (preg_match('#^(\d{2})/(\d{2})/(\d{4})$#', $raw, $m)) {
+        return "{$m[3]}-{$m[2]}-{$m[1]}";
+    }
+    $ts = strtotime($raw);
+    return $ts !== false ? date('Y-m-d', $ts) : $raw;
+};
+
+while (($data = fgetcsv($handle, 1000, ',')) !== false) {
+    if ($data === [null] || count(array_filter($data, static fn ($v) => trim((string) $v) !== '')) === 0) {
+        continue;
+    }
+
+    $col0 = strtolower(trim((string) ($data[0] ?? '')));
+    $col1 = strtolower(trim((string) ($data[1] ?? '')));
+    if (in_array($col0, ['student id', 'studentid', 'sn', 's/n'], true) || in_array($col1, ['matriculation no', 'matriculationno', 'matricule'], true)) {
+        continue;
+    }
+
+    $sn++;
+    if ($sn === 1 && count($data) !== $expectedCols) {
+        $co = count($data);
+        fclose($handle);
+        header('Location: ../dashboard.php?m=uploadstudents&emsg=' . urlencode("CSV file being uploaded has invalid number of columns! ({$co} instead of {$expectedCols})"));
         exit;
     }
-    $skipexisting = $_POST['skipexisting']; //don't modify existing
 
-    $handle = fopen($_FILES['restrictedstudentscsv']['tmp_name'], "r");
+    $rawMatnum = trim(strip_tags((string) ($data[1] ?? '')));
+    $rawFullnames = trim(strip_tags((string) ($data[2] ?? '')));
+    $rawGender = trim(strip_tags((string) ($data[3] ?? '')));
+    $rawDob = $normalizeDate((string) ($data[4] ?? ''));
+    $rawPob = trim(strip_tags((string) ($data[5] ?? '')));
+    $rawRegionId = trim(strip_tags((string) ($data[6] ?? '')));
+    $rawDivisionId = trim(strip_tags((string) ($data[7] ?? '')));
+    $rawProgramme = trim(strip_tags((string) ($data[8] ?? '')));
+    $rawDepartment = trim(strip_tags((string) ($data[9] ?? '')));
+    $rawFaculty = trim(strip_tags((string) ($data[10] ?? '')));
+    $rawAdmissionDate = $normalizeDate((string) ($data[11] ?? ''));
 
-    $headers = fgetcsv($handle, 1000, ",");
+    if ($rawMatnum === '' || $rawFullnames === '') {
+        $error[] = $data;
+        $errorrecord[] = $sn;
+        $founderrors++;
+        continue;
+    }
 
-    $sn = 0;
-    $updated = 0;
-    $inserted = 0;
-    $skipped = 0;
-    $founderrors = 0;
-    $unmodified = 0;
-    while (($data = fgetcsv($handle, 1000, ",")) !== false) {
-        $matnum = $data[0];
-        if ($matnum == 'matnum' || $matnum == 'Mat Num' || $matnum == 'Matricule') {
-            continue;
-        }
-        $sn++;
+    $matnum = $link->real_escape_string($rawMatnum);
+    $fullnames = $link->real_escape_string($rawFullnames);
+    $gender = $link->real_escape_string($rawGender);
+    $dob = $link->real_escape_string($rawDob);
+    $pob = $link->real_escape_string($rawPob);
+    $regionoforiginid = $link->real_escape_string($rawRegionId);
+    $divisionoforiginid = $link->real_escape_string($rawDivisionId);
+    $programme = $link->real_escape_string($rawProgramme);
+    $department = $link->real_escape_string($rawDepartment);
+    $faculty = $link->real_escape_string($rawFaculty);
+    $admissiondate = $link->real_escape_string($rawAdmissionDate);
 
-        //if first record column count is not 5 then data file has issues.
-        if ($sn == 1 && count($data) != 5) {
-            $co = count($data);
-            header("location:../admin.home.php?m=restricted&emsg=CSV file being upload has invalid number of columns! (" . $co . " instead of 5)");
-            exit;
-        }
-        $matnum = $data[0];
-        $reason = $data[1];
-        $status = $data[2];
-        $datecreated = $data[3];
-        $datecreated = substr($datecreated, 6, 4) . "-" . substr($datecreated, 3, 2) . "-" . substr($datecreated, 0, 2);
-        $datemodified = $data[4];
-        $datemodified = substr($datemodified, 6, 4) . "-" . substr($datemodified, 3, 2) . "-" . substr($datemodified, 0, 2);
+    $sqlInsert = "INSERT INTO `tbl_uploadstudents`
+        (`matriculationno`, `fullnames`, `gender`, `dob`, `pob`, `regionoforiginid`, `divisionoforiginid`, `programme`, `department`, `faculty`, `admissiondate`)
+        VALUES
+        ('{$matnum}', '{$fullnames}', '{$gender}', '{$dob}', '{$pob}', '{$regionoforiginid}', '{$divisionoforiginid}', '{$programme}', '{$department}', '{$faculty}', '{$admissiondate}')";
 
-        if (empty($matnum)) {
-            $error[] = $data;
-            $errorrecord[] = $sn;
-            $founderrors++;
-        }
-        $matnum = mysqli_real_escape_string($link, $matnum);
-        $reason = mysqli_real_escape_string($link, $reason);
-        $status = mysqli_real_escape_string($link, $status);
-        $datecreated =  mysqli_real_escape_string($link, $datecreated);
-        $datemodified = mysqli_real_escape_string($link, $datemodified);
-
-        //insert restricted student
-        $sqlinsert = "INSERT INTO `tbl_restrictedstudents`( `matnum`, `reason`, `status`, `datecreated`, `datemodified`) VALUES ('$matnum','$reason','$status','$datecreated','$datemodified')";
-
-        $resultin = mysqli_query($link, $sqlinsert);
-        if (mysqli_affected_rows($link) == 1) {
+    $insertedRow = false;
+    try {
+        $resInsert = $link->query($sqlInsert);
+        if ($resInsert !== false && $link->affected_rows === 1) {
             $inserted++;
-        } elseif (empty($skipexisting)) {
-            //try updating instead
-            $sqlupdate = "UPDATE `tbl_restrictedstudents` SET `reason`='$reason',`status`='$status',`datecreated`='$datecreated',`datemodified`='$datemodified' WHERE `matnum`='$matnum'";
-            $resultup = mysqli_query($link, $sqlupdate);
-            if (mysqli_affected_rows($link) == 1) {
-                $updated++;
+            $insertedRow = true;
+        }
+    } catch (mysqli_sql_exception $e) {
+        if ($e->getCode() !== 1062) {
+            throw $e;
+        }
+    }
+
+    if (!$insertedRow) {
+        if ($skipexisting) {
+            $skipped++;
+        } else {
+            // Preserve existing values if a CSV cell is blank
+            $sqlUpdate = "UPDATE `tbl_uploadstudents`
+                SET `fullnames` = COALESCE(NULLIF('{$fullnames}', ''), `fullnames`),
+                    `gender` = COALESCE(NULLIF('{$gender}', ''), `gender`),
+                    `dob` = COALESCE(NULLIF('{$dob}', ''), `dob`),
+                    `pob` = COALESCE(NULLIF('{$pob}', ''), `pob`),
+                    `regionoforiginid` = COALESCE(NULLIF('{$regionoforiginid}', ''), `regionoforiginid`),
+                    `divisionoforiginid` = COALESCE(NULLIF('{$divisionoforiginid}', ''), `divisionoforiginid`),
+                    `programme` = COALESCE(NULLIF('{$programme}', ''), `programme`),
+                    `department` = COALESCE(NULLIF('{$department}', ''), `department`),
+                    `faculty` = COALESCE(NULLIF('{$faculty}', ''), `faculty`),
+                    `admissiondate` = COALESCE(NULLIF('{$admissiondate}', ''), `admissiondate`)
+                WHERE `matriculationno` = '{$matnum}'";
+            $resUp = @$link->query($sqlUpdate);
+            if ($resUp !== false) {
+                if ($link->affected_rows > 0) {
+                    $updated++;
+                } else {
+                    $unmodified++;
+                }
             } else {
                 $unmodified++;
             }
-        } else {
-            $skipped++;
         }
     }
-    fclose($handle);
 }
-$_SESSION['error'] = $error;
-$_SESSION['errorrecord'] = $errorrecord;
 
-$msg = "Inserted: $inserted  Updated: $updated   Unmodified: $unmodified Skipped: $skipped Found Errors: $founderrors";
-header("location:../admin.home.php?m=restricted&msg=$msg");
-exit;
-ting instead
-            $sqlupdate = "UPDATE `tbl_uploadstudents` SET `fullnames`='$fullnames',`gender`='$gender',`dob`='$dob',`pob`='$pob',`regionoforiginid`='$regionoforiginid',`divisionoforiginid`='$divisionoforiginid',`programme`='$programme',`department`='$department',`faculty`='$faculty',`admissiondate`='$admissiondate' WHERE `matriculationno`='$matnum'";
-            $resultup = mysqli_query($link, $sqlupdate);
-            if (mysqli_affected_rows($link) == 1) {
-                $updated++;
-            } else {
-                $unmodified++;
-            }
-        } else {
-            $skipped++;
-        }
+fclose($handle);
 
-
-
-    }
-    fclose($handle);
+if (!empty($errorrecord)) {
+    $_SESSION['error'] = $error;
+    $_SESSION['errorrecord'] = $errorrecord;
 }
-$_SESSION['error'] = $error;
-$_SESSION['errorrecord'] = $errorrecord;
 
-$msg = "Inserted: $inserted  Updated: $updated   Unmodified: $unmodified Skipped: $skipped Found Errors: $founderrors";
-header("location:../admin.home.php?m=uploadstudents&msg=$msg");
+$msg = "Inserted: {$inserted}  Updated: {$updated}  Unmodified: {$unmodified}  Skipped: {$skipped}  Found Errors: {$founderrors}";
+header('Location: ../dashboard.php?m=uploadstudents&msg=' . urlencode($msg));
 exit;

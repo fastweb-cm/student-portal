@@ -30,16 +30,16 @@ if ($_GET) {
     //end of logs
 
 
-    header("location:../admin.home.php?m=students&emsg=Record was Deleted!");
+    header("location:../dashboard.php?m=students&emsg=Record was Deleted!");
     exit;
 }//if get
 else {
-    header("location:../admin.home.php?m=students");
+    header("location:../dashboard.php?m=students");
     exit;
 
 }
 ersion 2
 
 
-header("location: ../admin.home.php?m=complaints&msg=Complaints was updated successfully!");
+header("location: ../dashboard.php?m=complaints&msg=Complaints was updated successfully!");
 exit;

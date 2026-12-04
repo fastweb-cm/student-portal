@@ -1,127 +1,100 @@
 <?php
-$sqlstudentcount = "select count(*) as tot from tbl_studentcredentials where matnum is not NULL";
-$resultsc = mysqli_query($link, $sqlstudentcount);
-$rsc = mysqli_fetch_object($resultsc);
-$studentcredentials = (int)$rsc->tot;
+
+declare(strict_types=1);
+
+$e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
+
+$studentcredentials = 0;
+if (isset($link) && $link instanceof mysqli) {
+    $resSc = @$link->query('SELECT COUNT(*) AS tot FROM tbl_studentcredentials WHERE matnum IS NOT NULL');
+    if ($resSc instanceof mysqli_result) {
+        $rsc = $resSc->fetch_object();
+        $resSc->free();
+        if ($rsc) {
+            $studentcredentials = (int) ($rsc->tot ?? 0);
+        }
+    }
+}
+
+$errorRecords = (isset($_SESSION['errorrecord']) && is_array($_SESSION['errorrecord'])) ? $_SESSION['errorrecord'] : [];
+$errorDetails = (isset($_SESSION['error']) && is_array($_SESSION['error'])) ? $_SESSION['error'] : [];
 ?>
-<section id="accordion-with-margin">
-    <div class="row">
-        <div class="col-sm-12">
-            <div class="card collapse-icon accordion-icon-rotate">
-                <div class="card-header">
-                    <h4 style="color:brown;" class="card-title">Upload New Student Login Credentials (<b><?= @$studentcredentials ?></b> Credentials)</h4>
-                </div>
-                <div class="card-body">
-                    <?php
-                    if (isset($_GET["emsg"])) {
-                        echo '<div class="alert alert-danger mb-2" role="alert">
-                            <strong>' . @$_GET["emsg"] . '</strong>
-                            </div>';
-                    } elseif (isset($_GET["msg"])) {
-                        echo '<div class="alert alert-success mb-2" role="alert">
-                            <strong>' . @$_GET["msg"] . '</strong> 
-                            </div>';
-                    }
-?>
-                    <div class="accordion" id="accordionExample">
-                        <div class="collapse-margin">
-                            <div class="card-header" id="dsr" data-toggle="" role="button" data-target="#collapseThree" aria-expanded="false" aria-controls="collapseThree">
-                                <span class="lead collapse-title" style="color:blue; font-weight:bold;">
-                                    Use .CSV file ONLY
-                                </span>
-                            </div>
-                            <div id="collapseThree" class="" aria-labelledby="headingThree" data-parent="#accordionExample">
-                                <div class="card-body">
-                                    You can download a template from here, and use to fill and upload your students' credentials (matnum, email and telephone). <br />[<a href="assets/samples/sample_studentcredentials.csv">Download Template</a>]
-                                    <section id="frmStudentReg">
-                                        <div class="row match-height">
-                                            <div class="col-12">
-                                                <div class="card">
 
-                                                    <div class="card-content">
-                                                        <div class="card-body">
-                                                            <form class="form" method="post" enctype="multipart/form-data" action="controller/admin.uploadcredentialscsv.php">
-                                                                <div class="form-body">
-                                                                    <div class="row">
-                                                                        <div class="col-md-6 col-6">
-                                                                            <div class="form-label-group">
-                                                                                <fieldset class="form-group">
-                                                                                    <label for="basicInputFile"><b>Students' Credentials .csv File (One file at a time)</a></label>
-                                                                                    <div class="custom-file">
-                                                                                        <input required type="file" class="custom-file-input" id="studentsbiodatacsv" name="studentscredentialscsv">
-                                                                                        <label class="custom-file-label" for="sphoto">Choose file</label>
-                                                                                        <p>
-                                                                                            Warning! For existing records, they will be updated.
-                                                                                        </p>
-                                                                                    </div>
+<script>
+    $(function () {
+        $(document).on('change', '#studentscredentialscsv', function () {
+            var fileName = $(this).val() ? String($(this).val()).split('\\').pop() : 'Choose CSV file';
+            $(this).siblings('.custom-file-label').addClass('selected').text(fileName);
+        });
+    });
+</script>
 
-                                                                                </fieldset>
-                                                                            </div>
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h4 class="card-title mb-1">Upload New Student Login Credentials</h4>
+            <p class="text-muted small mb-0">
+                Currently: <strong><?= number_format($studentcredentials) ?></strong> Credential(s)
+            </p>
+        </div>
+        <a href="assets/samples/sample_studentcredentials.csv" class="btn btn-outline-primary btn-sm" download>
+            Download CSV Template
+        </a>
+    </div>
 
-                                                                        </div>
-                                                                        <div class="col-md-12 mt-2 col-12">
-                                                                            <input type="checkbox" name="skipexisting" value="1" /><label>Skip Existing Records</label>
-                                                                        </div>
+    <div class="card-body">
 
-                                                                    </div>
+        <div class="border rounded p-3 p-md-4 mb-4 bg-white">
+            <div class="d-flex flex-wrap align-items-center justify-content-between mb-2">
+                <h5 class="mb-0 font-weight-bold text-primary">Use .CSV File Only</h5>
+                <span class="badge badge-secondary text-muted">One file at a time</span>
+            </div>
+            <p class="text-muted small mb-3">
+                Fill and upload your students' credentials (<code>matnum</code>, <code>email</code>, and <code>telephone</code>). Existing records matching uploaded entries will be updated unless you check <strong>Skip Existing Records</strong>.
+            </p>
 
-                                                                </div>
-                                                                <div class="row">
-                                                                    <div class="col-md-6">
-                                                                        <input type="submit" class="btn btn-success" name="btnUploadStudentCredential" value="Upload Now" />
-                                                                    </div>
-
-                                                                </div>
-
-                                                            </form>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </section>
-                                    <section>
-                                        <div class="row match-height">
-                                            <div class="col-12">
-                                                <div class="card">
-
-                                                    <div class="card-content">
-                                                        <div class="card-body">
-                                                            <?php
-                                        //  $_SESSION['error']=$error;
-                                        // $_SESSION['errorrecord'] = $errorrecord;
-                                        if (!empty($_SESSION["errorrecord"])) {
-                                            echo '<div class="row" style="color:red;">
-                                             <h3>CSV File Error Rows</h3>
-                                                <div class="col-md-12 col-12" style="border:1px solid red;">';
-
-                                            foreach ($_SESSION["errorrecord"] as $key => $val) {
-                                                $val = $val + 1; //+1 because of title row
-                                                echo '<p><b style="color:blue;">Row#' . $val . '</b>: ';
-                                                print_r($_SESSION['error'][$key]);
-                                                echo '</p>';
-                                            }
-                                            echo '</div>
-
-                                                 </div>';
-                                        }
-
-?>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </section>
-
-                                </div>
-                            </div>
+            <form method="post" enctype="multipart/form-data" action="controller/admin.uploadcredentialscsv.php">
+                <div class="form-row">
+                    <div class="col-lg-8 col-md-10 col-12 mb-3">
+                        <label for="studentscredentialscsv" class="font-weight-bold d-block">Students' Credentials .csv File</label>
+                        <div class="custom-file">
+                            <input required type="file" accept=".csv,text/csv" class="custom-file-input" id="studentscredentialscsv" name="studentscredentialscsv">
+                            <label class="custom-file-label text-truncate" for="studentscredentialscsv">Choose CSV file</label>
                         </div>
 
+                        <div class="custom-control custom-checkbox mt-1">
+                            <input type="checkbox" class="custom-control-input" id="skipexisting_cred" name="skipexisting" value="1">
+                            <label class="custom-control-label" for="skipexisting_cred">Skip Existing Records</label>
+                        </div>
                     </div>
                 </div>
-            </div>
+
+                <div class="mt-2">
+                    <button type="submit" class="btn btn-success" name="btnUploadStudentCredential" value="Upload Now">
+                        Upload Now
+                    </button>
+                </div>
+            </form>
         </div>
+
+        <?php if (!empty($errorRecords)): ?>
+            <div class="alert alert-danger mb-0" role="alert">
+                <h5 class="alert-heading mb-2">CSV File Error Rows</h5>
+                <div class="small" style="max-height: 240px; overflow-y: auto;">
+                    <?php foreach ($errorRecords as $key => $val): ?>
+                        <?php
+                        $rowNum = (int) $val + 1;
+                        $detail = $errorDetails[$key] ?? '';
+                        $detailText = is_array($detail)
+                            ? implode('; ', array_map(static fn ($item) => (string) $item, $detail))
+                            : (string) $detail;
+                        ?>
+                        <div class="mb-1">
+                            <strong>Row #<?= $rowNum ?>:</strong> <?= $e($detailText) ?>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
     </div>
-    
-</section>
+</div>

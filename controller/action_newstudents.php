@@ -25,10 +25,10 @@ if ($_POST) {
         $num = 50;
     } //number of rows to display
 
-    header("location: ../admin.home.php?m=$m");
+    header("location: ../dashboard.php?m=$m");
     exit;
     //classid
 } else {
-    header("location: ../admin.home.php?m=$m");
+    header("location: ../dashboard.php?m=$m");
     exit;
 }

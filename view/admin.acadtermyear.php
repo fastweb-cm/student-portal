@@ -1,161 +1,96 @@
 <?php
+
+declare(strict_types=1);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-//inspect session
 
-if (!($_SESSION['aid'] > 0)) {
-    header('location:../index.php?msg=login required');
+if (!(((int) ($_SESSION['aid'] ?? 0)) > 0)) {
+    header('Location: ../index.php?msg=' . urlencode('login required'));
     exit;
 }
 
-include('model/rcs_config.php');
+if (!isset($link) || !($link instanceof mysqli)) {
+    include_once __DIR__ . '/../config/rcs_config.php';
+}
 
-$sqlconfig = 'select startyear, termid from currentacademicyear where 1 limit 1';
-$resultcf = mysqli_query($link, $sqlconfig);
-$row = mysqli_fetch_object($resultcf);
+$e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
 
-$sqlconfig_sync = 'select startyear,endyear, endsemester from lkup_publishresultfilter where 1 limit 1';
-$resultsync = mysqli_query($link, $sqlconfig_sync);
-$row2 = mysqli_fetch_object($resultsync);
+$startyear = '';
+$termid = 0;
+
+if (isset($link) && $link instanceof mysqli) {
+    $resultcf = @$link->query('SELECT startyear, termid FROM currentacademicyear LIMIT 1');
+    if ($resultcf instanceof mysqli_result) {
+        $row = $resultcf->fetch_object();
+        $resultcf->free();
+        if ($row) {
+            $startyear = (string) ($row->startyear ?? '');
+            $termid = (int) ($row->termid ?? 0);
+        }
+    }
+}
+
+$flashMsg = isset($_GET['msg']) ? trim((string) $_GET['msg']) : '';
+$flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
 ?>
-<section id="accordion-with-margin">
-    <div class="row">
-        <div class="col-sm-12">
-            <div class="card collapse-icon accordion-icon-rotate">
-                <div class="card-header">
-                    <h4 class="card-title">Global System Configurations</h4>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h4 class="card-title mb-0">Global System Configurations</h4>
+    </div>
+
+    <div class="card-body">
+        <div class="border rounded p-3 p-md-4 bg-white">
+            <h5 class="font-weight-bold text-primary mb-3">Current Academic Year and Semester</h5>
+
+            <?php if ($flashErr !== ''): ?>
+                <div class="alert alert-danger mb-3" role="alert">
+                    <strong><?= $e($flashErr) ?></strong>
                 </div>
-                <div class="card-body">
+            <?php elseif ($flashMsg !== ''): ?>
+                <div class="alert alert-primary mb-3" role="alert">
+                    <strong><?= $e($flashMsg) ?></strong>
+                </div>
+            <?php endif; ?>
 
-                    <div class="accordion" id="accordionExample">
+            <form method="post" enctype="multipart/form-data" action="controller/admin.savecurrentacadyear.php">
+                <div class="form-row align-items-end">
+                    <div class="col-lg-4 col-md-6 col-12 mb-3">
+                        <label for="startyear" class="font-weight-bold">Start Year *</label>
+                        <input
+                            type="number"
+                            id="startyear"
+                            class="form-control"
+                            placeholder="e.g. 2026"
+                            name="startyear"
+                            value="<?= $e($startyear) ?>"
+                            required
+                        >
+                    </div>
 
+                    <div class="col-lg-4 col-md-6 col-12 mb-3">
+                        <label for="termid" class="font-weight-bold">Semester *</label>
+                        <select id="termid" class="form-control" name="termid" required>
+                            <option value="">- Select Term -</option>
+                            <option value="1" <?= $termid === 1 ? 'selected="selected"' : '' ?>>First Semester</option>
+                            <option value="2" <?= $termid === 2 ? 'selected="selected"' : '' ?>>Second Semester</option>
+                            <option value="3" <?= $termid === 3 ? 'selected="selected"' : '' ?>>Third Semester</option>
+                        </select>
+                    </div>
 
-                        <div class="collapse-margin">
-                            <div class="card-header" id="dsr" data-toggle="" role="button" data-target="#collapseThree" aria-expanded="false" aria-controls="collapseThree">
-                                <span class="lead collapse-title" style="color:blue; font-weight:bold;">
-                                    Current Academic Year and Semester
-                                </span>
-                            </div>
-                            <div id="collapseThree" class="" aria-labelledby="headingThree" data-parent="#accordionExample">
-                                <div class="card-body">
-
-                                    <section id="frmSubjectReg">
-                                        <div class="row match-height">
-                                            <div class="col-12">
-                                                <div class="card">
-
-                                                    <div class="card-content">
-                                                        <div class="card-body">
-                                                            <form class="form" method="post" enctype="multipart/form-data" action="controller/admin.savecurrentacadyear.php">
-                                                                <div class="form-body">
-                                                                    <div class="row">
-                                                                        <div class="col-12">
-                                                                            <?php
-                                                                            if (isset($_GET['msg'])) {
-                                                                                echo '<div class="alert alert-primary mb-2" role="alert">
-                                                            <strong>' . @$_GET['msg'] . '</strong> 
-                                                            </div>';
-                                                                            }
-?>
-                                                                        </div>
-
-                                                                        <div class="col-md-4 col-12">
-                                                                            <div class="form-label-group">
-                                                                                <input type="number" id="startyear" class="form-control" placeholder="Start Year" name="startyear" value="<?= @$row->startyear ?>" required="required">
-                                                                                <label for="cname">Start Year*</label>
-                                                                            </div>
-                                                                        </div>
-
-
-                                                                        <div class="col-md-4 col-12">
-                                                                            <div class="form-label-group">
-                                                                                <select class="form-control" name="termid">
-                                                                                    <option value="">- Select Term -</option>
-                                                                                    <option value="1" <?php if (@$row->termid == 1) {
-                                                                                        echo 'selected="selected" ';
-                                                                                    } ?>>First Semester</option>
-                                                                                    <option value="2" <?php if (@$row->termid == 2) {
-                                                                                        echo 'selected="selected" ';
-                                                                                    } ?>>Second Semester</option>
-                                                                                    <option value="3" <?php if (@$row->termid == 3) {
-                                                                                        echo 'selected="selected" ';
-                                                                                    } ?>>Third Semester</option>
-                                                                                </select>
-                                                                                <label>Semester*</label>
-                                                                            </div>
-                                                                        </div>
-
-
-                                                                    </div>
-
-                                                                    <div class="row">
-                                                                        <legend>Sync Mark Filters</legend>
-                                                                        <h3>Period to automatically synchronize student marks with Offline Record Server</h3>
-                                                                        <div class="col-md-3 col-12">
-                                                                            <div class="form-label-group">
-                                                                                <input type="number" id="pubstartyear" class="form-control" placeholder="Start Year to sync Marks" name="pubstartyear" value="<?= @$row2->startyear ?>" required="required">
-                                                                                <label for="pubstartyear">Publish Marks Start Year*</label>
-                                                                            </div>
-                                                                        </div>
-
-                                                                        <div class="col-md-3 col-12">
-                                                                            <div class="form-label-group">
-                                                                                <input type="number" id="pubendyear" class="form-control" placeholder="End Year to sync Marks" name="pubendyear" value="<?= @$row2->endyear ?>" required="required">
-                                                                                <label for="pubendyear">Publish Marks End Year*</label>
-                                                                            </div>
-                                                                        </div>
-
-
-                                                                        <div class="col-md-3 col-12">
-                                                                            <div class="form-label-group">
-                                                                                <select class="form-control" name="pubsemester">
-                                                                                    <option value="">- Select Semester -</option>
-                                                                                    <option value="1" <?php if (@$row2->endsemester == 1) {
-                                                                                        echo 'selected="selected" ';
-                                                                                    } ?>>First Semester</option>
-                                                                                    <option value="2" <?php if (@$row2->endsemester == 2) {
-                                                                                        echo 'selected="selected" ';
-                                                                                    } ?>>Second Semester</option>
-                                                                                    <option value="3" <?php if (@$row2->endsemester == 3) {
-                                                                                        echo 'selected="selected" ';
-                                                                                    } ?>>Resit Semester</option>
-                                                                                </select>
-                                                                                <label>Publish upto Semester*</label>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-
-
-                                                                    <div class="row">
-
-                                                                        <div class="col-12">
-                                                                            <button name="btnSaveConfiguration" type="submit" class="btn btn-primary mr-1 mb-1">Update</button>
-
-                                                                        </div>
-
-                                                                        <div class="col-md-12 col-12">
-                                                                            <p style="color:red; font-weight:bold;">Students will view the results based on the set academic start year and semester</p>
-                                                                        </div>
-
-                                                                    </div>
-
-                                                                </div>
-                                                            </form>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </section>
-
-                                </div>
-                            </div>
-                        </div>
-
+                    <div class="col-lg-4 col-md-12 col-12 mb-3">
+                        <button name="btnSaveConfiguration" type="submit" class="btn btn-primary px-4">
+                            Update
+                        </button>
                     </div>
                 </div>
-            </div>
+
+                <p class="text-danger font-weight-bold small mb-0">
+                    Students will view results based on the set academic start year and semester.
+                </p>
+            </form>
         </div>
     </div>
-</section>
+</div>

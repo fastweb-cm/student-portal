@@ -28,11 +28,11 @@ if ($_GET) {
     //end of logs
 
 
-    header('location:../admin.home.php?m=uploadmarks&msg=Record was Deleted!');
+    header('location:../dashboard.php?m=uploadmarks&msg=Record was Deleted!');
     exit;
 }//if get
 else {
-    header('location:../admin.home.php?m=uploadmarks');
+    header('location:../dashboard.php?m=uploadmarks');
     exit;
 
 }

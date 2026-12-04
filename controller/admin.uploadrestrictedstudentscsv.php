@@ -1,88 +1,161 @@
 <?php
 
+declare(strict_types=1);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+
 if (empty($_SESSION['aid'])) {
-    header("location:../index.php?msg=Session Expired, or Permission denied");
+    header('Location: ../index.php?msg=' . urlencode('Session Expired, or Permission denied'));
     exit;
 }
-include("../model/rcs_config.php");
-unset($_SESSION['error']);
-unset($_SESSION['errorrecord']);
-if (isset($_POST['btnUploadRestrictedStudents'])) {
-    if ($_FILES['restrictedstudentscsv']['type'] != 'text/csv') {
-        header("location:../admin.home.php?m=restricted&emsg=File type must be .CSV");
+
+unset($_SESSION['error'], $_SESSION['errorrecord']);
+
+include_once __DIR__ . '/../config/rcs_config.php';
+
+if (!isset($_POST['btnUploadRestrictedStudents'])) {
+    header('Location: ../dashboard.php?m=restricted');
+    exit;
+}
+
+$file = $_FILES['restrictedstudentscsv'] ?? null;
+if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || empty($file['tmp_name'])) {
+    header('Location: ../dashboard.php?m=restricted&emsg=' . urlencode('Please select a valid .CSV file to upload.'));
+    exit;
+}
+
+$ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+$mime = strtolower((string) ($file['type'] ?? ''));
+$allowedMimes = ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', ''];
+
+if ($ext !== 'csv' || !in_array($mime, $allowedMimes, true)) {
+    header('Location: ../dashboard.php?m=restricted&emsg=' . urlencode('File type must be .CSV'));
+    exit;
+}
+
+if (!isset($link) || !($link instanceof mysqli)) {
+    header('Location: ../dashboard.php?m=restricted&emsg=' . urlencode('Database connection unavailable.'));
+    exit;
+}
+
+$skipexisting = !empty($_POST['skipexisting']);
+
+$handle = @fopen((string) $file['tmp_name'], 'rb');
+if ($handle === false) {
+    header('Location: ../dashboard.php?m=restricted&emsg=' . urlencode('Unable to read uploaded CSV file.'));
+    exit;
+}
+
+// Consume header row
+fgetcsv($handle, 1000, ',');
+
+$sn = 0;
+$updated = 0;
+$inserted = 0;
+$skipped = 0;
+$founderrors = 0;
+$unmodified = 0;
+$error = [];
+$errorrecord = [];
+
+$normalizeDate = static function (string $raw): string {
+    $raw = trim($raw);
+    if ($raw === '') {
+        return date('Y-m-d');
+    }
+    if (preg_match('#^(\d{2})/(\d{2})/(\d{4})#', $raw, $m)) {
+        return "{$m[3]}-{$m[2]}-{$m[1]}";
+    }
+    $ts = strtotime($raw);
+    return $ts !== false ? date('Y-m-d', $ts) : date('Y-m-d');
+};
+
+while (($data = fgetcsv($handle, 1000, ',')) !== false) {
+    if ($data === [null] || count(array_filter($data, static fn ($v) => trim((string) $v) !== '')) === 0) {
+        continue;
+    }
+
+    $firstCol = trim((string) ($data[0] ?? ''));
+    if (in_array(strtolower($firstCol), ['matnum', 'mat num', 'matricule', 'matriculationno'], true)) {
+        continue;
+    }
+
+    $sn++;
+    if ($sn === 1 && count($data) !== 5) {
+        $co = count($data);
+        fclose($handle);
+        header('Location: ../dashboard.php?m=restricted&emsg=' . urlencode("CSV file being uploaded has invalid number of columns! ({$co} instead of 5)"));
         exit;
     }
-    $skipexisting = $_POST['skipexisting']; //don't modify existing
 
-    $handle = fopen($_FILES['restrictedstudentscsv']['tmp_name'], "r");
+    $rawMatnum = trim((string) ($data[0] ?? ''));
+    $rawReason = trim((string) ($data[1] ?? ''));
+    $rawStatus = trim((string) ($data[2] ?? ''));
+    $rawCreated = $normalizeDate((string) ($data[3] ?? ''));
+    $rawModified = $normalizeDate((string) ($data[4] ?? ''));
 
-    $headers = fgetcsv($handle, 1000, ",");
+    if ($rawMatnum === '') {
+        $error[] = $data;
+        $errorrecord[] = $sn;
+        $founderrors++;
+        continue;
+    }
 
-    $sn = 0;
-    $updated = 0;
-    $inserted = 0;
-    $skipped = 0;
-    $founderrors = 0;
-    $unmodified = 0;
-    while (($data = fgetcsv($handle, 1000, ",")) !== false) {
-        $matnum = $data[0];
-        if ($matnum == 'matnum' || $matnum == 'Mat Num' || $matnum == 'Matricule') {
-            continue;
-        }
-        $sn++;
+    $matnum = $link->real_escape_string($rawMatnum);
+    $reason = $link->real_escape_string($rawReason);
+    $status = $link->real_escape_string($rawStatus);
+    $datecreated = $link->real_escape_string($rawCreated);
+    $datemodified = $link->real_escape_string($rawModified);
 
-        //if first record column count is not 5 then data file has issues.
-        if ($sn == 1 && count($data) != 5) {
-            $co = count($data);
-            header("location:../admin.home.php?m=restricted&emsg=CSV file being upload has invalid number of columns! (" . $co . " instead of 5)");
-            exit;
-        }
-        $matnum = $data[0];
-        $reason = $data[1];
-        $status = $data[2];
-        $datecreated = $data[3];
-        $datecreated = substr($datecreated, 6, 4) . "-" . substr($datecreated, 3, 2) . "-" . substr($datecreated, 0, 2);
-        $datemodified = $data[4];
-        $datemodified = substr($datemodified, 6, 4) . "-" . substr($datemodified, 3, 2) . "-" . substr($datemodified, 0, 2);
+    $sqlInsert = "INSERT INTO `tbl_restrictedstudents` (`matnum`, `reason`, `status`, `datecreated`, `datemodified`)
+                  VALUES ('{$matnum}', '{$reason}', '{$status}', '{$datecreated}', '{$datemodified}')";
 
-        if (empty($matnum)) {
-            $error[] = $data;
-            $errorrecord[] = $sn;
-            $founderrors++;
-        }
-        $matnum = mysqli_real_escape_string($link, $matnum);
-        $reason = mysqli_real_escape_string($link, $reason);
-        $status = mysqli_real_escape_string($link, $status);
-        $datecreated =  mysqli_real_escape_string($link, $datecreated);
-        $datemodified = mysqli_real_escape_string($link, $datemodified);
-
-        //insert restricted student
-        $sqlinsert = "INSERT INTO `tbl_restrictedstudents`( `matnum`, `reason`, `status`, `datecreated`, `datemodified`) VALUES ('$matnum','$reason','$status','$datecreated','$datemodified')";
-
-        $resultin = mysqli_query($link, $sqlinsert);
-        if (mysqli_affected_rows($link) == 1) {
+    $insertedRow = false;
+    try {
+        $resInsert = $link->query($sqlInsert);
+        if ($resInsert !== false && $link->affected_rows === 1) {
             $inserted++;
-        } elseif (empty($skipexisting)) {
-            //try updating instead
-            $sqlupdate = "UPDATE `tbl_restrictedstudents` SET `reason`='$reason',`status`='$status',`datecreated`='$datecreated',`datemodified`='$datemodified' WHERE `matnum`='$matnum'";
-            $resultup = mysqli_query($link, $sqlupdate);
-            if (mysqli_affected_rows($link) == 1) {
-                $updated++;
+            $insertedRow = true;
+        }
+    } catch (mysqli_sql_exception $e) {
+        if ($e->getCode() !== 1062) {
+            throw $e;
+        }
+    }
+
+    if (!$insertedRow) {
+        if ($skipexisting) {
+            $skipped++;
+        } else {
+            $sqlUpdate = "UPDATE `tbl_restrictedstudents`
+                          SET `reason` = '{$reason}',
+                              `status` = '{$status}',
+                              `datecreated` = '{$datecreated}',
+                              `datemodified` = '{$datemodified}'
+                          WHERE `matnum` = '{$matnum}'";
+            $resUp = @$link->query($sqlUpdate);
+            if ($resUp !== false) {
+                if ($link->affected_rows > 0) {
+                    $updated++;
+                } else {
+                    $unmodified++;
+                }
             } else {
                 $unmodified++;
             }
-        } else {
-            $skipped++;
         }
     }
-    fclose($handle);
 }
-$_SESSION['error'] = $error;
-$_SESSION['errorrecord'] = $errorrecord;
 
-$msg = "Inserted: $inserted  Updated: $updated   Unmodified: $unmodified Skipped: $skipped Found Errors: $founderrors";
-header("location:../admin.home.php?m=restricted&msg=$msg");
+fclose($handle);
+
+if (!empty($errorrecord)) {
+    $_SESSION['error'] = $error;
+    $_SESSION['errorrecord'] = $errorrecord;
+}
+
+$msg = "Inserted: {$inserted}  Updated: {$updated}  Unmodified: {$unmodified}  Skipped: {$skipped}  Found Errors: {$founderrors}";
+header('Location: ../dashboard.php?m=restricted&msg=' . urlencode($msg));
 exit;

@@ -1,567 +1,573 @@
+<?php
+
+declare(strict_types=1);
+
+$canViewSlips = isset($gate) && method_exists($gate, 'can')
+    ? ($gate->can('results.view_slips') || $gate->can('results.view_own'))
+    : false;
+$hasLegacyAdmin = (int) ($_SESSION['aid'] ?? 0) > 0;
+
+if (!$canViewSlips && !$hasLegacyAdmin) {
+    if (!headers_sent()) {
+        header('Location: ../index.php?emsg=' . urlencode('login required'));
+        exit;
+    }
+    echo '<div class="alert alert-danger" role="alert">Session expired or permission denied. Please log in again.</div>';
+    return;
+}
+
+if (!isset($link) || !($link instanceof mysqli)) {
+    include_once __DIR__ . '/../config/rcs_config.php';
+}
+
+$ses_school = trim((string) ($_SESSION['ses_school'] ?? ''));
+$ses_department = trim((string) ($_SESSION['ses_department'] ?? ''));
+$ses_program = trim((string) ($_SESSION['ses_program'] ?? ''));
+$searchKeyword = trim((string) ($_POST['keyword'] ?? ''));
+
+$e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
+
+$schools = [];
+if (isset($link) && $link instanceof mysqli) {
+    $resSc = @$link->query("SELECT DISTINCT faculty AS schoolname FROM tbl_uploadstudents WHERE faculty IS NOT NULL AND faculty <> '' ORDER BY faculty ASC");
+    if ($resSc instanceof mysqli_result) {
+        while ($obj = $resSc->fetch_object()) {
+            $schools[] = (string) $obj->schoolname;
+        }
+        $resSc->free();
+    }
+}
+
+$departments = [];
+if (isset($link) && $link instanceof mysqli) {
+    $deptSql = "SELECT DISTINCT department FROM tbl_uploadstudents WHERE department IS NOT NULL AND department <> ''";
+    if ($ses_school !== '') {
+        $safeSchool = $link->real_escape_string($ses_school);
+        $deptSql .= " AND faculty = '{$safeSchool}'";
+    }
+    $deptSql .= ' ORDER BY department ASC';
+    $resDept = @$link->query($deptSql);
+    if ($resDept instanceof mysqli_result) {
+        while ($rowDept = $resDept->fetch_assoc()) {
+            $departments[] = (string) $rowDept['department'];
+        }
+        $resDept->free();
+    }
+}
+
+$programs = [];
+if (isset($link) && $link instanceof mysqli) {
+    $progSql = "SELECT DISTINCT programme FROM tbl_uploadstudents WHERE programme IS NOT NULL AND programme <> ''";
+    if ($ses_department !== '') {
+        $safeDept = $link->real_escape_string($ses_department);
+        $progSql .= " AND department = '{$safeDept}'";
+    }
+    $progSql .= ' ORDER BY programme ASC';
+    $resProg = @$link->query($progSql);
+    if ($resProg instanceof mysqli_result) {
+        while ($objProg = $resProg->fetch_object()) {
+            $programs[] = (string) $objProg->programme;
+        }
+        $resProg->free();
+    }
+}
+
+$appendschool = '';
+$appenddepartment = '';
+$appendprogram = '';
+if (isset($link) && $link instanceof mysqli) {
+    if ($ses_school !== '') {
+        $appendschool = " AND a.faculty LIKE '%" . $link->real_escape_string($ses_school) . "%'";
+    }
+    if ($ses_department !== '') {
+        $appenddepartment = " AND a.department LIKE '%" . $link->real_escape_string($ses_department) . "%'";
+    }
+    if ($ses_program !== '') {
+        $appendprogram = " AND a.programme LIKE '%" . $link->real_escape_string($ses_program) . "%'";
+    }
+}
+
+if ($searchKeyword !== '' && isset($link) && $link instanceof mysqli) {
+    $safeKey = $link->real_escape_string($searchKeyword);
+    $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.dob, a.pob, a.password
+               FROM tbl_uploadstudents a
+               WHERE a.fullnames LIKE '%{$safeKey}%' OR a.matriculationno LIKE '%{$safeKey}%'
+               ORDER BY a.fullnames ASC";
+} else {
+    $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.dob, a.pob, a.password
+               FROM tbl_uploadstudents a
+               WHERE 1 {$appendschool} {$appenddepartment} {$appendprogram}
+               AND a.matriculationno IN (SELECT DISTINCT matnum FROM tbl_uploadmarks)
+               ORDER BY a.programme, a.department, a.faculty, a.admissiondate DESC";
+}
+
+$_SESSION['previewsql'] = $query2;
+
+$acadyear = '';
+$semester = 1;
+if (isset($link) && $link instanceof mysqli) {
+    $resAy = @$link->query("SELECT CONCAT(startyear, '/', endyear) AS acadyear, termid AS semester FROM currentacademicyear LIMIT 1");
+    if ($resAy instanceof mysqli_result) {
+        $ray = $resAy->fetch_object();
+        $resAy->free();
+        if ($ray) {
+            $acadyear = (string) ($ray->acadyear ?? '');
+            $semester = (int) ($ray->semester ?? 1);
+        }
+    }
+}
+
+$semesterword = match ($semester) {
+    1 => 'First Semester',
+    2 => 'Second Semester',
+    3 => 'Resit',
+    default => 'First Semester',
+};
+
+$students = [];
+if (isset($link) && $link instanceof mysqli) {
+    $resStudents = @$link->query($query2);
+    if ($resStudents instanceof mysqli_result) {
+        while ($stRow = $resStudents->fetch_object()) {
+            $students[] = $stRow;
+        }
+        $resStudents->free();
+    }
+}
+
+$flashMsg = isset($_GET['msg']) ? trim((string) $_GET['msg']) : '';
+$flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
+?>
+
 <style>
     .pageseparator {
         page-break-after: always;
+        break-after: page;
+        height: 1.5rem;
+    }
+
+    .slip-card {
+        border: 1px solid #dee2e6;
+        border-radius: 0.5rem;
+        background: #fff;
+    }
+
+    .pdf-float-btn {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        z-index: 999;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    @media print {
+        .no-print,
+        .pdf-float-btn,
+        .modal {
+            display: none !important;
+        }
+
+        .slip-card {
+            border: none;
+            box-shadow: none !important;
+        }
     }
 </style>
+
 <script>
     function populateStudentDetails(studentid) {
         $.ajax({
             url: 'controller/ajax.getstudentdetails.php',
-            data: {
-                id: studentid
-            },
+            data: { id: studentid },
             type: 'post',
             success: function(data) {
-
                 $("#viewStudentContent").html(data);
             }
         });
-
     }
 
     function deleteStudent(studentid, fullname) {
-        var content = '<h4>Are you sure you want to delete the student record: <b>' + fullname + '</b>?</h4><p><a href="controller/admin.deletestudent.php?id=' + studentid + '"><button class="btn btn-danger">Confirm Delete</button></a></p>';
+        var content = '<h4>Are you sure you want to delete the student record: <b>' + fullname + '</b>?</h4>' +
+            '<p><a href="controller/admin.deletestudent.php?id=' + studentid + '" class="btn btn-danger">Confirm Delete</a></p>';
         $('#deleteContent').html(content);
     }
-
 
     function deleteGuardian(guardianid, gfullname) {
-        var content = '<h4>Are you sure you want to delete the guardian record: <b>' + gfullname + '</b>?</h4><p><a href="controller/admin.deleteguardian.php?id=' + guardianid + '"><button class="btn btn-danger">Confirm Delete</button></a></p>';
+        var content = '<h4>Are you sure you want to delete the guardian record: <b>' + gfullname + '</b>?</h4>' +
+            '<p><a href="controller/admin.deleteguardian.php?id=' + guardianid + '" class="btn btn-danger">Confirm Delete</a></p>';
         $('#deleteContent').html(content);
     }
 
-    function RefreshDepartment(schoolcode) {
-        var schoolcode = schoolcode.value;
-
+    function RefreshDepartment(schoolSelect) {
+        var schoolcode = schoolSelect.value;
         $.ajax({
             url: 'controller/ajax.populatedepartment.php',
-            data: {
-                code: schoolcode
-            },
+            data: { code: schoolcode },
             type: 'post',
             success: function(data) {
-
                 $("#department").html(data);
                 $("#program").html('<option value="">All Programmes</option>');
             }
         });
     }
 
-    function RefreshProgram(department) {
-        var department1 = department.value;
-
+    function RefreshProgram(deptSelect) {
+        var department1 = deptSelect.value;
         $.ajax({
             url: 'controller/ajax.populateprogram.php',
-            data: {
-                code: department1
-            },
+            data: { code: department1 },
             type: 'post',
             success: function(data) {
-
                 $("#program").html(data);
             }
         });
     }
 </script>
-<?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-//inspect session
 
-//[ses_school] => MANAGEMENT SCIENCES - MS
-//[ses_department] => Peace Building and Humanitarian Action(CPB)
-//[ses_program] => M.Sc in Conflicts [ses_num] => 10 )
-$ses_school = @$_SESSION['ses_school'];
-$ses_department = @$_SESSION['ses_department'];
-$ses_program = @$_SESSION['ses_program'];
+<a
+    title="Click to generate, view and print the PDF version of the displayed Slips"
+    class="btn btn-primary rounded-pill px-3 py-2 pdf-float-btn"
+    target="_blank"
+    rel="noopener"
+    href="view/previewpdfresultslips.php"
+>
+    Preview PDF
+</a>
 
-if (!($_SESSION['aid'] > 0)) {
-    header('location:../index.php?emsg=login required');
-    exit;
-}
+<div class="card border-0 shadow-sm mb-4 no-print">
+    <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h4 class="card-title mb-1">Result Slips</h4>
+            <p class="text-muted small mb-0">
+                Active Period: <strong><?= $e($acadyear !== '' ? $acadyear : 'Not Set') ?></strong> &mdash; <strong><?= $e($semesterword) ?></strong>
+            </p>
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#searchStudent">
+            Search Student by Name / Reg#
+        </button>
+    </div>
 
-include('model/rcs_config.php');
+    <div class="card-body p-3 p-md-4">
+        <?php if ($flashMsg !== ''): ?>
+            <div class="alert alert-primary mb-3" role="alert">
+                <strong><?= $e($flashMsg) ?></strong>
+            </div>
+        <?php elseif ($flashErr !== ''): ?>
+            <div class="alert alert-danger mb-3" role="alert">
+                <strong><?= $e($flashErr) ?></strong>
+            </div>
+        <?php endif; ?>
 
-?>
-<section id="accordion-with-margin">
-    <div class="row">
-        <div class="col-sm-12">
-            <div class="card collapse-icon accordion-icon-rotate">
-                <div class="card-header">
-                    <h4 class="card-title">Filter School/Department/Programme</h4>
+        <form id="form1" name="form1" method="post" action="controller/action_newstudents.php?returnurl=resultslips">
+            <div class="row align-items-end">
+                <div class="col-md-4 col-12 mb-3">
+                    <label for="school" class="form-label font-weight-bold">School</label>
+                    <select id="school" onchange="RefreshDepartment(this);" class="form-control" name="school">
+                        <option value="">All Schools</option>
+                        <?php foreach ($schools as $schoolName): ?>
+                            <option value="<?= $e($schoolName) ?>" <?= $schoolName === $ses_school ? 'selected' : '' ?>>
+                                <?= $e($schoolName) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
-                <div class="card-body">
 
-                    <form id="form1" name="form1" method="post" action="controller/action_newstudents.php?returnurl=resultslips">
+                <div class="col-md-3 col-sm-6 col-12 mb-3">
+                    <label for="department" class="form-label font-weight-bold">Department</label>
+                    <select id="department" onchange="RefreshProgram(this);" class="form-control" name="department">
+                        <option value="">All Departments</option>
+                        <?php foreach ($departments as $deptName): ?>
+                            <option value="<?= $e($deptName) ?>" <?= $deptName === $ses_department ? 'selected' : '' ?>>
+                                <?= $e($deptName) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
 
-                        <div class="row">
+                <div class="col-md-3 col-sm-6 col-12 mb-3">
+                    <label for="program" class="form-label font-weight-bold">Programme</label>
+                    <select id="program" class="form-control" name="program">
+                        <option value="">All Programmes</option>
+                        <?php foreach ($programs as $progName): ?>
+                            <option value="<?= $e($progName) ?>" <?= $progName === $ses_program ? 'selected' : '' ?>>
+                                <?= $e($progName) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
 
-                            <div class="col-md-4 col-10">
-                                <select onchange="RefreshDepartment(this);" class="form-control" name="school">
-                                    <option value="">All Schools</option>
-                                    <?php
-                                    $sqlschool = 'select distinct(faculty) as schoolname from tbl_uploadstudents where 1';
-$resultsc = mysqli_query($link, $sqlschool);
-while ($rsc = mysqli_fetch_object($resultsc)) {
-    $schoolcode = $rsc->schoolname;
-    if ($schoolcode == $ses_school) {
-        $selected = ' selected="selected" ';
-    } else {
-        $selected = '';
-    }
-    $schooldesc = $rsc->schoolname;
-    echo '<option ' . $selected . '  value="' . $schoolcode . '">' . $schooldesc . '</option>';
-}
-?>
-
-                                </select>
-                                <label><b>School</b></label>
-
-                            </div>
-                            <div class="col-md-2 col-6">
-                                <select onchange="RefreshProgram(this);" class="form-control" name="department" id="department">
-                                    <option value="0">All Departments</option>
-                                    <?php //add more items from database
-
-if (!empty($_SESSION['ses_school'])) {
-    $appendschool = " AND faculty='$ses_school'";
-} else {
-    $appendschool = '';
-}
-$quer = "select distinct(department) as department from tbl_uploadstudents where 1 $appendschool order by department";
-
-$rsrcResult = mysqli_query($link, $quer);
-
-
-
-while ($arrayRow = mysqli_fetch_assoc($rsrcResult)) {
-
-    $strA = $arrayRow['department'];
-
-    $strB = $arrayRow['department'];
-    if ($strA == $ses_department) {
-        echo "<option value=\"$strA\" selected=\"selected\">$strB</option>\n";
-    } else {
-        echo "<option value=\"$strA\">$strB</option>\n";
-    }
-}
-
-?>
-                                </select>
-                                <label><b>Department</b></label>
-                            </div>
-
-                            <div class="col-md-2 col-6">
-                                <select class="form-control" name="program" id="program">
-                                    <option value="">All Programmes</option>
-                                    <?php
-if (!empty($_SESSION['ses_department'])) {
-    $appenddepartment = " AND department='$ses_department'";
-} else {
-    $appenddepartment = '';
-}
-$sqlstatus = "select distinct(programme) as programme from tbl_uploadstudents where 1 $appenddepartment";
-$resultstatus = mysqli_query($link, $sqlstatus);
-while ($rst = mysqli_fetch_object($resultstatus)) {
-
-    $programme = $rst->programme;
-    if ($programme == $ses_program) {
-        $programmeselect = 'selected="selected" ';
-    } else {
-        $programmeselect = '';
-    }
-
-    echo '<option ' . $programmeselect . ' value="' . $programme . '">' . $programme . '</option>';
-}
-?>
-
-                                </select>
-                                <label><b>Programme</b></label>
-                            </div>
-
-                            <div class="col-md-3 col-12">
-
-                                <button type="submit" class="btn btn-outline-primary round mr-1 mb-1 waves-effect waves-light" name="clist" id="clist">Start</button>
-                            </div>
-
-                            <div class="col-6">
-                                <?php
-                                if (isset($_GET['msg'])) {
-                                    echo '<div class="alert alert-primary mb-2" role="alert">
-        <strong>' . @$_GET['msg'] . '</strong> 
-        </div>';
-                                } elseif (isset($_GET['emsg'])) {
-                                    echo '<div class="alert alert-danger mb-2" role="alert">
-        <strong>' . @$_GET['emsg'] . '</strong> 
-        </div>';
-                                }
-?>
-                            </div>
-
-                        </div>
-                    </form>
-                    <h4 id="cl" class="card-title" style="color:blue; font-weight:bold;">Search Student's Slip (<span style="color:brown; font-size:0.8em;" data-toggle="modal" data-target="#searchStudent">Click for more Students Search</span>)</h4>
-
-
-
+                <div class="col-md-2 col-12 mb-3">
+                    <button type="submit" class="btn btn-primary btn-block" name="clist" id="clist">
+                        Load Slips
+                    </button>
                 </div>
             </div>
+        </form>
+    </div>
+</div>
+
+<?php if (empty($students)): ?>
+    <div class="card border-0 shadow-sm">
+        <div class="card-body text-center py-5">
+            <p class="text-muted mb-0">No student result slips found for the current filter criteria.</p>
         </div>
     </div>
-</section>
-
-<section id="column-selectors" class="resultslip">
-    <div class="row">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-header">
-                </div>
-                <div class="card-content">
-                    <div class="card-body card-dashboard">
-                        <div class="table-responsive">
-                            <div style="position:fixed; bottom:50%; z-index:999; border-radius:10px 0px 0px 10px; right:5px; background:blue; color:white; padding:5px;">
-                                <a title="Click to generate, view and print the PDF version of the displayed Slips" style="color:white;" target="_new" href="view/previewpdfresultslips.php">Preview PDF</a>
-                            </div>
-
-
-                            <?php
-                            /*$ses_school = strip_tags($ses_school);
-                   $ses_department = strip_tags($ses_department);
-                   $ses_program = strip_tags($ses_program);*/
-                            if (!empty($ses_school)) {
-                                $appendschool = " AND a.faculty like '%$ses_school%'";
-                            }
-if (!empty($ses_department)) {
-    $appenddepartment = " AND a.department like '%$ses_department%'";
-}
-if (!empty($ses_program)) {
-    $appendprogram = " AND a.programme like '%$ses_program%'";
-}
-
-if (!empty($_POST['keyword'])) {
-    //construct a search query rather
-    //split into two names using space
-    $keyw = $_POST['keyword'];
-    $keywords = explode(' ', $_POST['keyword'], 2);
-    $key1 = $keywords[0];
-    if (!empty($keywords[2])) {
-        $key2 = $keywords[2];
-    } else {
-        $key2 = '';
-    }
-
-    $query2 = "SELECT * FROM `tbl_uploadstudents` a WHERE a.fullnames like '%$keyw%' or a.matriculationno like '%$keyw%' ";
-} else {
-    $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.dob, a.pob, a.password from tbl_uploadstudents a where 1 $appendschool $appenddepartment $appendprogram AND a.matriculationno in (select distinct(matnum) from tbl_uploadmarks where 1) order by a.programme,a.department,a.faculty, a.admissiondate desc";
-}
-
-$_SESSION['previewsql'] = $query2;
-//echo $_SESSION["previewsql"]; exit;
-//get currentacademicyear
-$sqlacadyear = "select concat(startyear,'/',endyear) as acadyear, termid as semester from currentacademicyear where 1 limit 1";
-$resultay = mysqli_query($link, $sqlacadyear);
-$ray = mysqli_fetch_object($resultay);
-$acadyear = $ray->acadyear;
-$semester = $ray->semester;
-switch ($semester) {
-    case 1:
-        $semesterword = 'First Semester';
-        break;
-    case 2:
-        $semesterword = 'Second Semester';
-        break;
-    case 3:
-        $semesterword = 'Resit';
-        break;
-    default:
-        $semeesterword = 'First Semester';
-}
-
-$result = mysqli_query($link, $query2);
-$numrows = mysqli_num_rows($result);
-if ($numrows > 0) {
-    for ($i = 0; $i < $numrows; $i++) {
-        $totalgradpt = 0;
-        $totalgpa = 0;
+<?php else: ?>
+    <?php foreach ($students as $index => $student): ?>
+        <?php
+        $totalgradpt = 0.0;
         $totalcreditearned = 0;
         $totalcreditattempted = 0;
-        $rows = mysqli_fetch_object($result);
-        $sn = $i + 1;
-        $studentid = $rows->studentid;
-        $matriculationno = $rows->matriculationno;
-        $fullnames = strtoupper($rows->fullnames);
-        $gender = $rows->gender;
-        $admissiondate = $rows->admissiondate;
-        $department = $rows->department;
-        $faculty = $rows->faculty;
-        $programme = $rows->programme;
-        $dob = $rows->dob;
-        $pob = $rows->pob;
-        $password = $rows->password;
 
-        echo ' <table border="0" width="98%" class="gradingframe">
-                                    <tr>
-                                        <td width="2%">
-                                        </td>
-                                        <td width="50%">
-                                            <h3>BIAKA UNIVERSITY INSTITUTE OF BUEA</h3>
-                                            <p style="margin-left:20px; font-size:0.9em;">
-                                            P.O Box 77, BOKOKO, BUEA<br/>
-                                            TEL: (237) 3332 24 75 / 3332 25 58 FAX: 3332 25 66<br/><br/>
+        $matriculationno = (string) ($student->matriculationno ?? '');
+        $fullnames = strtoupper((string) ($student->fullnames ?? ''));
+        $programme = (string) ($student->programme ?? '');
 
-                                            <b>RESULT SLIP FOR ' . strip_tags($programme) . '</b><br/>
-                                            ACADEMIC YEAR ' . $acadyear . '<br/>
-                                            ' . $semesterword . '
-                                            </p>
-                                        
-                                        </td>
-                                        <td width="8%">
-                                            <img src="assets/img/huib-logo.jpeg" style="width:100px;" />
-                                        </td>
-                                        <td align="right" width="40%">
-                                        <table style="border-collapse:collapse; font-size:0.8em; margin-left:50px;" border="1" cellpadding="3">
-                                        <tbody>
-                                        <tr>
-                                        <th colspan="3">GRADE SYSTEM</th>
-                                        </tr>
-                                        <tr>
-                                        <td>Grade/Point</td>
-                                        <td>Score</td>
-                                        <td>Remark</td>
-                                        </tr>
-                                        <tr>
-                                        <td>A 4.0GP<br />B+ 3.5GP<br />B 3.0GP<br />C+ 2.5GP<br />C 2.0GP<br />D+ 1.5GP<br />D 1.0GP<br />F 0.0GP</td>
-                                        <td>80-100%<br />70-79%<br />60-69%<br />55-59%<br />50-54%<br />45-49%<br />40-44%<br />00-39%</td>
-                                        <td>Excellent<br />Very Good<br />Good<br />Fair<br />Average<br />Below Average<br />Poor<br />Fail</td>
-                                        </tr>
-                                        </tbody>
-                                        </table>
-                                        </td>
-                                    </tr>
-                                </table>                                                                
-                                                                </td>
-                                                            </tr>
-                                                        </table>
-                                                        ';
-        echo '<p><hr/><span>STUDENT\'S NAME: <b>' . $fullnames . '</b></span><span style="margin-left:100px;">REG#: <b>' . $matriculationno . '</b></span><br/><hr/></p>';
-        echo '<table border="1" cellpadding="4" width="100%">';
+        $safeMatnum = isset($link) ? $link->real_escape_string($matriculationno) : '';
+        $safeSem = isset($link) ? $link->real_escape_string((string) $semester) : '';
+        $safeYear = isset($link) ? $link->real_escape_string($acadyear) : '';
 
-        $sqlmarks = "select * from tbl_uploadmarks where matnum='$matriculationno' and semester='$semester' and acadyear='$acadyear' order by coursecode";
-        //echo $sqlmarks; exit;
-        echo '                          
-                                                      
-                                    <tr>
-                                    <td><b>Course Code</b></td>
-                                    <td><b>Course Title</b></td>
-                                        <td align="center"><b>Type</b></td>
-                                        <td align="center"><b>Credit Value</b></td>
-                                        <td align="right"><b>CA</b></td>
-                                        <td align="right"><b>Exam</b></td>
-                                        <td align="right"><b>Total</b></td>
-                                        <td align="center"><b>Grade</b></td>
-                                        <td align="center"><b>Grade Point</b></td>
-                                        <td align="right"><b>Credit Earned</b></td>
-                                        <td align="right"><b>Points</b></td>
-                                    </tr>';
-
-        $resultmarks = mysqli_query($link, $sqlmarks);
-        while ($rm = mysqli_fetch_object($resultmarks)) {
-            $matnum = $rm->matnum;
-            $coursecode = $rm->coursecode;
-            //get title
-            $sqltitle = "select ctitle from lkup_coursetitle where ccode='$coursecode'";
-            $resulttitle = mysqli_query($link, $sqltitle);
-            $rtit = mysqli_fetch_object($resulttitle);
-            $coursetitle = $rtit->ctitle;
-
-            $coursetype = $rm->coursetype;
-            $creditvalue = 6;
-            $creditscale = 1; //assumption. To be loaded from db
-            $ca = $rm->ca;
-            $exam = $rm->exam;
-            $total = $ca + $exam;
-            $datemodified = $rm->datemodified;
-            if ($total >= 80) {
-                $grade = 'A';
-                $gradept = 4.0;
-            } elseif ($total >= 70) {
-                $grade = 'B+';
-                $gradept = 3.5;
-            } elseif ($total >= 60) {
-                $grade = 'B';
-                $gradept = 3.0;
-            } elseif ($total >= 55) {
-                $grade = 'C+';
-                $gradept = 2.5;
-            } elseif ($total >= 50) {
-                $grade = 'C';
-                $gradept = 2.0;
-            } elseif ($total >= 45) {
-                $grade = 'D+';
-                $gradept = 1.5;
-                $creditscale = 0; //credits not earned
-            } elseif ($total >= 40) {
-                $grade = 'D';
-                $gradept = 1.0;
-                $creditscale = 0; //credits not earned
-            } else {
-                $grade = 'F';
-                $gradept = 0.0;
-                $creditscale = 0; //credits not earned
+        $marksRows = [];
+        if (isset($link) && $link instanceof mysqli) {
+            $sqlmarks = "SELECT matnum, coursecode, coursetype, ca, exam, datemodified
+                         FROM tbl_uploadmarks
+                         WHERE matnum = '{$safeMatnum}' AND semester = '{$safeSem}' AND acadyear = '{$safeYear}'
+                         ORDER BY coursecode";
+            $resMarks = @$link->query($sqlmarks);
+            if ($resMarks instanceof mysqli_result) {
+                while ($mObj = $resMarks->fetch_object()) {
+                    $marksRows[] = $mObj;
+                }
+                $resMarks->free();
             }
-
-            $totalgradpt += $gradept * $creditvalue;
-            $totalcreditattempted += $creditvalue;
-            $totalcreditearned += $creditvalue * $creditscale;
-
-            echo '<tr>
-                                                            <td>' . $coursecode . '</td>
-                                                            <td>' . $coursetitle . '</td>
-                                                            <td><center>' . $coursetype . '</center></td>
-                                                            <td><center>' . $creditvalue . '</center></td>
-                                                            <td align="right">' . number_format($ca, 2) . '</td>
-                                                            <td align="right">' . number_format($exam, 2) . '</td>
-                                                            <td align="right">' . number_format($total, 2) . '</td>
-                                                            <td align="center">' . $grade . '</td>
-                                                            <td><center>' . number_format($gradept, 1) . '</center></td>
-                                                            <td align="center">' . $creditvalue * $creditscale . '</td>
-                                                            <td align="right">' . number_format($gradept * $creditvalue, 2) . '</td>
-                                                        </tr>';
         }
-        $gpa = $totalgradpt / $totalcreditattempted;
-        echo '<tr>
-                                                            <td colspan="3" align="right">
-                                                                TOTAL CREDITS ATTEMPTED:<br/>
-                                                                TOTAL CREDITS EARNED:
-                                                            </td>
-                                                            <td colspan="2">
-                                                                <b>' . $totalcreditattempted . '</b><br/>
-                                                                <b>' . $totalcreditearned . '</b>
-                                                            </td>
-                                                            <td colspan="3" align="right">
-                                                                SEMESTER GPA: 
-                                                            </td>
-                                                            <td colspan="3" style="font-size:1.2em;"><b>' . number_format($gpa, 2) . '</b> out of 4.0</td>
-                                                          
-                                                        </tr>';
-        echo  '</table><br/></br>';
+        ?>
 
+        <div class="slip-card shadow-sm p-3 p-md-4 mb-3">
+            <div class="row align-items-start mb-3">
+                <div class="col-md-7 col-12 mb-3 mb-md-0">
+                    <h4 class="mb-1 font-weight-bold">Hibmat UNIVERSITY INSTITUTE OF BUEA</h4>
+                    <p class="text-muted small mb-2">
+                        P.O Box 77, BOKOKO, BUEA<br>
+                        TEL: (237) 3332 24 75 / 3332 25 58 &bull; FAX: 3332 25 66
+                    </p>
+                    <div class="small">
+                        <div><strong>RESULT SLIP FOR <?= $e(strip_tags($programme)) ?></strong></div>
+                        <div>ACADEMIC YEAR <?= $e($acadyear) ?></div>
+                        <div><?= $e($semesterword) ?></div>
+                    </div>
+                </div>
 
-        echo '                   </div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</section>
-<div class="pageseparator"></div>
-';
+                <div class="col-md-2 col-6 text-center mb-3 mb-md-0">
+                    <img src="assets/img/huib-logo.jpeg" alt="HUIB Logo" class="img-fluid" style="max-width: 96px;">
+                </div>
 
-        echo '<section id="column-selectors">
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header">
-                   </div>
-            <div class="card-content">
-                <div class="card-body card-dashboard">
-                     <div class="table-responsive">
-                      ';
-    }
-} else {
-    echo '<tr>
-
-                                                        <td colspan="8">****** LIST IS EMPTY For this Query *****</td>
-                                                      
-                                                      </tr>';
-}
-?>
-
-
-                        </div>
+                <div class="col-md-3 col-6">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm mb-0" style="font-size: 0.75rem;">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th colspan="3" class="text-center">GRADE SYSTEM</th>
+                                </tr>
+                                <tr>
+                                    <th>Grade/GP</th>
+                                    <th>Score</th>
+                                    <th>Remark</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>A (4.0)<br>B+ (3.5)<br>B (3.0)<br>C+ (2.5)<br>C (2.0)<br>D+ (1.5)<br>D (1.0)<br>F (0.0)</td>
+                                    <td>80-100%<br>70-79%<br>60-69%<br>55-59%<br>50-54%<br>45-49%<br>40-44%<br>00-39%</td>
+                                    <td>Excellent<br>Very Good<br>Good<br>Fair<br>Average<br>Below Avg<br>Poor<br>Fail</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>
+
+            <hr>
+
+            <div class="d-flex flex-wrap justify-content-between mb-3 small">
+                <div><strong>STUDENT'S NAME:</strong> <?= $e($fullnames) ?></div>
+                <div><strong>REG#:</strong> <?= $e($matriculationno) ?></div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped table-sm mb-0">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Course Code</th>
+                            <th>Course Title</th>
+                            <th class="text-center">Type</th>
+                            <th class="text-center">Credit Value</th>
+                            <th class="text-right">CA</th>
+                            <th class="text-right">Exam</th>
+                            <th class="text-right">Total</th>
+                            <th class="text-center">Grade</th>
+                            <th class="text-center">Grade Point</th>
+                            <th class="text-center">Credit Earned</th>
+                            <th class="text-right">Points</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($marksRows as $rm): ?>
+                            <?php
+                            $coursecode = (string) ($rm->coursecode ?? '');
+                            $coursetitle = '';
+                            if (isset($link) && $link instanceof mysqli && $coursecode !== '') {
+                                $safeCode = $link->real_escape_string($coursecode);
+                                $resTitle = @$link->query("SELECT ctitle FROM lkup_coursetitle WHERE ccode = '{$safeCode}' LIMIT 1");
+                                if ($resTitle instanceof mysqli_result) {
+                                    $rtit = $resTitle->fetch_object();
+                                    $resTitle->free();
+                                    $coursetitle = (string) ($rtit->ctitle ?? '');
+                                }
+                            }
+
+                            $coursetype = (string) ($rm->coursetype ?? '');
+                            $creditvalue = 6;
+                            $creditscale = 1;
+                            $ca = (float) ($rm->ca ?? 0);
+                            $exam = (float) ($rm->exam ?? 0);
+                            $total = $ca + $exam;
+
+                            if ($total >= 80) {
+                                $grade = 'A';
+                                $gradept = 4.0;
+                            } elseif ($total >= 70) {
+                                $grade = 'B+';
+                                $gradept = 3.5;
+                            } elseif ($total >= 60) {
+                                $grade = 'B';
+                                $gradept = 3.0;
+                            } elseif ($total >= 55) {
+                                $grade = 'C+';
+                                $gradept = 2.5;
+                            } elseif ($total >= 50) {
+                                $grade = 'C';
+                                $gradept = 2.0;
+                            } elseif ($total >= 45) {
+                                $grade = 'D+';
+                                $gradept = 1.5;
+                                $creditscale = 0;
+                            } elseif ($total >= 40) {
+                                $grade = 'D';
+                                $gradept = 1.0;
+                                $creditscale = 0;
+                            } else {
+                                $grade = 'F';
+                                $gradept = 0.0;
+                                $creditscale = 0;
+                            }
+
+                            $points = $gradept * $creditvalue;
+                            $earned = $creditvalue * $creditscale;
+                            $totalgradpt += $points;
+                            $totalcreditattempted += $creditvalue;
+                            $totalcreditearned += $earned;
+                            ?>
+                            <tr>
+                                <td><?= $e($coursecode) ?></td>
+                                <td><?= $e($coursetitle) ?></td>
+                                <td class="text-center"><?= $e($coursetype) ?></td>
+                                <td class="text-center"><?= $creditvalue ?></td>
+                                <td class="text-right"><?= number_format($ca, 2) ?></td>
+                                <td class="text-right"><?= number_format($exam, 2) ?></td>
+                                <td class="text-right"><?= number_format($total, 2) ?></td>
+                                <td class="text-center"><?= $e($grade) ?></td>
+                                <td class="text-center"><?= number_format($gradept, 1) ?></td>
+                                <td class="text-center"><?= $earned ?></td>
+                                <td class="text-right"><?= number_format($points, 2) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="3" class="text-right font-weight-bold">
+                                TOTAL CREDITS ATTEMPTED:<br>
+                                TOTAL CREDITS EARNED:
+                            </td>
+                            <td colspan="2" class="font-weight-bold">
+                                <?= $totalcreditattempted ?><br>
+                                <?= $totalcreditearned ?>
+                            </td>
+                            <td colspan="3" class="text-right font-weight-bold">
+                                SEMESTER GPA:
+                            </td>
+                            <td colspan="3" class="font-weight-bold" style="font-size: 1.1rem;">
+                                <?php $gpa = $totalcreditattempted > 0 ? ($totalgradpt / $totalcreditattempted) : 0.0; ?>
+                                <?= number_format($gpa, 2) ?> <span class="font-weight-normal small">out of 4.0</span>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
         </div>
-    </div>
-</section>
 
-
-
-
+        <?php if ($index < count($students) - 1): ?>
+            <div class="pageseparator"></div>
+        <?php endif; ?>
+    <?php endforeach; ?>
+<?php endif; ?>
 
 <!-- Modal to Delete Something -->
-<div class="modal fade text-left" id="deleteStudent" tabindex="-1" role="dialog" aria-labelledby="myModalLabel33" aria-hidden="true">
+<div class="modal fade text-left" id="deleteStudent" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h4 class="modal-title" id="myModalLabel33">Do you want to Delete this Record?</h4>
+                <h4 class="modal-title" id="deleteModalLabel">Do you want to Delete this Record?</h4>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
-
-            <div class="modal-body" id="deleteContent">
-
-            </div>
+            <div class="modal-body" id="deleteContent"></div>
             <div class="modal-footer">
-                <p style="color:red;">This record will be deleted permanently. It may not delete if it has associated records!</p>
+                <p class="text-danger small mb-0">This record will be deleted permanently. It may not delete if it has associated records!</p>
             </div>
-
         </div>
     </div>
 </div>
 
-<!--modal to view student-->
-<div class="modal fade text-left" id="viewStudent" tabindex="-1" role="dialog" aria-labelledby="myModalLabel33" aria-hidden="true">
+<!-- Modal to View Student -->
+<div class="modal fade text-left" id="viewStudent" tabindex="-1" role="dialog" aria-labelledby="viewModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h4 class="modal-title" id="myModalLabel33">View Student Details</h4>
+                <h4 class="modal-title" id="viewModalLabel">View Student Details</h4>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <form action="#">
-                <div class="modal-body" id="viewStudentContent">
-
-                </div>
-                <!-- <div class="modal-footer">
-                                                                <button type="button" class="btn btn-primary" data-dismiss="modal">Login</button>
-                                                            </div> -->
+                <div class="modal-body" id="viewStudentContent"></div>
             </form>
         </div>
     </div>
 </div>
 
-
-<!--modal to search student-->
-<div class="modal fade text-left" id="searchStudent" tabindex="-1" role="dialog" aria-labelledby="myModalLabel33" aria-hidden="true">
+<!-- Modal to Search Student -->
+<div class="modal fade text-left" id="searchStudent" tabindex="-1" role="dialog" aria-labelledby="searchModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h4 class="modal-title" id="myModalLabel33">Search Student</h4>
+                <h4 class="modal-title" id="searchModalLabel">Search Student</h4>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
-            <form action="admin.home.php?m=resultslips#cl" enctype="multipart/form-data" method="post" name="frmSearch">
+            <form action="dashboard.php?m=resultslips#cl" enctype="multipart/form-data" method="post" name="frmSearch">
                 <div class="modal-body" id="searchstudentfrm">
                     <div class="row">
-                        <div class="col-md-8 col-12">
-
-                            <input type="text" class="form-control" name="keyword" value="<?= $_POST['keyword'] ?>" placeholder="Enter Student Name or Reg# to Search" />
-
+                        <div class="col-md-8 col-12 mb-2 mb-md-0">
+                            <input type="text" class="form-control" name="keyword" value="<?= $e($searchKeyword) ?>" placeholder="Enter Student Name or Reg# to Search">
                         </div>
                         <div class="col-md-4 col-12">
-                            <button class="btn btn-success">Search</button>
+                            <button type="submit" class="btn btn-success btn-block">Search</button>
                         </div>
                     </div>
                 </div>
-                <!-- <div class="modal-footer">
-                                                                <button type="button" class="btn btn-primary" data-dismiss="modal">Login</button>
-                                                            </div> -->
             </form>
         </div>
     </div>

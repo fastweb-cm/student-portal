@@ -1,83 +1,142 @@
 <?php
 
+declare(strict_types=1);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+
 if (empty($_SESSION['aid'])) {
-    header('location:../index.php?msg=Session Expired, or Permission denied');
+    header('Location: ../index.php?msg=' . urlencode('Session Expired, or Permission denied'));
     exit;
 }
-include('../model/rcs_config.php');
-unset($_SESSION['error']);
-unset($_SESSION['errorrecord']);
 
-if (isset($_POST['btnUploadStudentCredential'])) {
-    if ($_FILES['studentscredentialscsv']['type'] != 'text/csv') {
-        header('location:../admin.home.php?m=credentials&emsg=File type must be .CSV');
+unset($_SESSION['error'], $_SESSION['errorrecord']);
+include_once __DIR__ . '/../config/rcs_config.php';
+
+if (!isset($_POST['btnUploadStudentCredential'])) {
+    header('Location: ../dashboard.php?m=credentials');
+    exit;
+}
+
+$file = $_FILES['studentscredentialscsv'] ?? null;
+if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || empty($file['tmp_name'])) {
+    header('Location: ../dashboard.php?m=credentials&emsg=' . urlencode('Please select a valid .CSV file to upload.'));
+    exit;
+}
+
+$ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+$mime = strtolower((string) ($file['type'] ?? ''));
+$allowedMimes = ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', ''];
+
+if ($ext !== 'csv' || !in_array($mime, $allowedMimes, true)) {
+    header('Location: ../dashboard.php?m=credentials&emsg=' . urlencode('File type must be .CSV'));
+    exit;
+}
+
+if (!isset($link) || !($link instanceof mysqli)) {
+    header('Location: ../dashboard.php?m=credentials&emsg=' . urlencode('Database connection unavailable.'));
+    exit;
+}
+
+$skipexisting = !empty($_POST['skipexisting']);
+
+$handle = @fopen((string) $file['tmp_name'], 'rb');
+if ($handle === false) {
+    header('Location: ../dashboard.php?m=credentials&emsg=' . urlencode('Unable to read uploaded CSV file.'));
+    exit;
+}
+
+// Consume header row
+fgetcsv($handle, 1000, ',');
+
+$sn = 0;
+$updated = 0;
+$inserted = 0;
+$skipped = 0;
+$founderrors = 0;
+$unmodified = 0;
+$error = [];
+$errorrecord = [];
+
+while (($data = fgetcsv($handle, 1000, ',')) !== false) {
+    if ($data === [null] || count(array_filter($data, static fn ($v) => trim((string) $v) !== '')) === 0) {
+        continue;
+    }
+
+    $firstCol = trim((string) ($data[0] ?? ''));
+    if (in_array(strtolower($firstCol), ['sn', 's/n', 'id', 'matnum', 'matricule'], true)) {
+        continue;
+    }
+
+    $sn++;
+    if ($sn === 1 && count($data) !== 4) {
+        $co = count($data);
+        fclose($handle);
+        header('Location: ../dashboard.php?m=credentials&emsg=' . urlencode("CSV file being uploaded has invalid number of columns! ({$co} instead of 4)"));
         exit;
     }
-    $skipexisting = $_POST['skipexisting']; //don't modify existing
 
-    $handle = fopen($_FILES['studentscredentialscsv']['tmp_name'], 'r');
+    $rawMatnum = trim((string) ($data[1] ?? ''));
+    $rawEmail = trim((string) ($data[2] ?? ''));
+    $rawTel = trim((string) ($data[3] ?? ''));
 
-    $headers = fgetcsv($handle, 1000, ',');
+    if ($rawMatnum === '' || $rawEmail === '') {
+        $error[] = $data;
+        $errorrecord[] = $sn;
+        $founderrors++;
+        continue;
+    }
 
-    $sn = 0;
-    $updated = 0;
-    $inserted = 0;
-    $skipped = 0;
-    $founderrors = 0;
-    $unmodified = 0;
-    while (($data = fgetcsv($handle, 1000, ',')) !== false) {
-        $credentialid = $data[0];
-        if ($credentialid == 'sn' || $credentialid == 'SN') {
-            continue;
-        }
-        $sn++;
+    $matnum = $link->real_escape_string($rawMatnum);
+    $email = $link->real_escape_string($rawEmail);
+    $tel = $link->real_escape_string($rawTel);
 
-        //if first record column count is not 10 then data file has issues.
-        if ($sn == 1 && count($data) != 4) {
-            $co = count($data);
-            header('location:../admin.home.php?m=credentials&emsg=CSV file being upload has invalid number of columns! (' . $co . ' instead of 4)');
-            exit;
-        }
-        $matnum = $data[1];
-        $email = $data[2];
-        $credentialid = $data[3];
+    $sqlInsert = "INSERT INTO `tbl_studentcredentials` (`matnum`, `email`, `tel`)
+                  VALUES ('{$matnum}', '{$email}', '{$tel}')";
 
-        if (empty($matnum) || empty($email)) {
-            $error[] = $data;
-            $errorrecord[] = $sn;
-            $founderrors++;
-        }
-        $matnum = mysqli_real_escape_string($link, $matnum);
-        $email = mysqli_real_escape_string($link, $email);
-        $tel = mysqli_real_escape_string($link, $tel);
-
-        //insert student
-        $sqlinsert = "INSERT INTO `tbl_studentcredentials`( `matnum`, `email`, `tel`) VALUES ('$matnum','$email','$tel')";
-
-        $resultin = mysqli_query($link, $sqlinsert);
-        if (mysqli_affected_rows($link) == 1) {
+    $insertedRow = false;
+    try {
+        $resInsert = $link->query($sqlInsert);
+        if ($resInsert !== false && $link->affected_rows === 1) {
             $inserted++;
-        } elseif (empty($skipexisting)) {
-            //try updating instead
-            $sqlupdate = "UPDATE `tbl_studentcredentials` SET `email`='$email',`tel`='$tel' WHERE `matnum`='$matnum'";
-            $resultup = mysqli_query($link, $sqlupdate);
-            if (mysqli_affected_rows($link) == 1) {
-                $updated++;
+            $insertedRow = true;
+        }
+    } catch (mysqli_sql_exception $e) {
+        if ($e->getCode() !== 1062) {
+            throw $e;
+        }
+    }
+
+    if (!$insertedRow) {
+        if ($skipexisting) {
+            $skipped++;
+        } else {
+            $sqlUpdate = "UPDATE `tbl_studentcredentials`
+                          SET `email` = '{$email}',
+                              `tel` = '{$tel}'
+                          WHERE `matnum` = '{$matnum}'";
+            $resUp = @$link->query($sqlUpdate);
+            if ($resUp !== false) {
+                if ($link->affected_rows > 0) {
+                    $updated++;
+                } else {
+                    $unmodified++;
+                }
             } else {
                 $unmodified++;
             }
-        } else {
-            $skipped++;
         }
     }
-    fclose($handle);
 }
-$_SESSION['error'] = $error;
-$_SESSION['errorrecord'] = $errorrecord;
 
-$msg = "Inserted: $inserted  Updated: $updated   Unmodified: $unmodified Skipped: $skipped Found Errors: $founderrors";
-header("location:../admin.home.php?m=credentials&msg=$msg");
+fclose($handle);
+
+if (!empty($errorrecord)) {
+    $_SESSION['error'] = $error;
+    $_SESSION['errorrecord'] = $errorrecord;
+}
+
+$msg = "Inserted: {$inserted}  Updated: {$updated}  Unmodified: {$unmodified}  Skipped: {$skipped}  Found Errors: {$founderrors}";
+header('Location: ../dashboard.php?m=credentials&msg=' . urlencode($msg));
 exit;

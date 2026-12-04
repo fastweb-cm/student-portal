@@ -1,200 +1,274 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-if (!($_SESSION['aid'] > 0)) {
-    header('location:../index.php?emsg=login required');
+
+declare(strict_types=1);
+
+if (!(((int) ($_SESSION['aid'] ?? 0)) > 0)) {
+    header('Location: ../index.php?emsg=' . urlencode('login required'));
     exit;
 }
 
-include('resultsadmin/model/rcs_config.php');
-if (isset($_GET['id'])) {
-    //get details for this complaintid for editing
-    $viewcomplaintid = $_GET['id'];
-    $sqlcomplaints = "select * from tbl_studentcomplaints where complaintid=$viewcomplaintid   AND (startyear=(select startyear from currentacademicyear)) AND (semester=(select termid from currentacademicyear)) ";
-
-    $resultcom = mysqli_query($link, $sqlcomplaints);
-    $rcom = mysqli_fetch_object($resultcom);
-
-    $fsubject = $rcom->subject;
-    $fdescription = $rcom->description;
-    $fcomplaintid = (int)$rcom->complaintid;
-    $fstatus = $rcom->status;
-    $freplymessage = $rcom->replymessage;
-    $fdatetimesubmitted = $rcom->datetimesubmitted;
-    $freplydatetime = $rcom->replydatetime;
-    if ($freplydatetime == '0000-00-00 00:00:00') {
-        $freplydatetime = '';
-    }
-    $matnum = $rcom->matnum;
-    $sqlstudent = "select fullnames from tbl_uploadstudents where matriculationno like '$matnum'";
-    $resultstud = mysqli_query($link, $sqlstudent);
-    $r = mysqli_fetch_object($resultstud);
-    $fullnames = $r->fullnames;
+if (!isset($link) || !($link instanceof mysqli)) {
+    include_once __DIR__ . '/../config/rcs_config.php';
 }
+
+$e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
+
+$fsubject = '';
+$fdescription = '';
+$fcomplaintid = 0;
+$fstatus = '';
+$freplymessage = '';
+$fdatetimesubmitted = '';
+$freplydatetime = '';
+$matnum = '';
+$fullnames = '';
+
+if (isset($_GET['id']) && is_numeric((string) $_GET['id'])) {
+    $viewcomplaintid = (int) $_GET['id'];
+    if ($viewcomplaintid > 0 && isset($link) && $link instanceof mysqli) {
+        $sqlcomplaints = "SELECT *
+                          FROM tbl_studentcomplaints
+                          WHERE complaintid = {$viewcomplaintid}
+                            AND startyear = (SELECT startyear FROM currentacademicyear LIMIT 1)
+                            AND semester = (SELECT termid FROM currentacademicyear LIMIT 1)
+                          LIMIT 1";
+        $resultcom = @$link->query($sqlcomplaints);
+        if ($resultcom instanceof mysqli_result) {
+            $rcom = $resultcom->fetch_object();
+            $resultcom->free();
+
+            if ($rcom) {
+                $fsubject = (string) ($rcom->subject ?? '');
+                $fdescription = (string) ($rcom->description ?? '');
+                $fcomplaintid = (int) ($rcom->complaintid ?? 0);
+                $fstatus = (string) ($rcom->status ?? '');
+                $freplymessage = (string) ($rcom->replymessage ?? '');
+                $fdatetimesubmitted = (string) ($rcom->datetimesubmitted ?? '');
+                $freplydatetime = (string) ($rcom->replydatetime ?? '');
+                if ($freplydatetime === '0000-00-00 00:00:00') {
+                    $freplydatetime = '';
+                }
+                $matnum = trim((string) ($rcom->matnum ?? ''));
+
+                if ($matnum !== '') {
+                    $safeMat = $link->real_escape_string($matnum);
+                    $resultstud = @$link->query("SELECT fullnames FROM tbl_uploadstudents WHERE matriculationno = '{$safeMat}' LIMIT 1");
+                    if ($resultstud instanceof mysqli_result) {
+                        $r = $resultstud->fetch_object();
+                        $resultstud->free();
+                        if ($r) {
+                            $fullnames = (string) ($r->fullnames ?? '');
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+$flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
+$flashMsg = isset($_GET['msg']) ? trim((string) $_GET['msg']) : '';
+
+$complaintsList = [];
+if (isset($link) && $link instanceof mysqli) {
+    $sqlmycomplaints = 'SELECT c.*, s.fullnames
+                        FROM tbl_studentcomplaints c
+                        LEFT JOIN tbl_uploadstudents s ON s.matriculationno = c.matnum
+                        WHERE c.startyear = (SELECT startyear FROM currentacademicyear LIMIT 1)
+                          AND c.semester = (SELECT termid FROM currentacademicyear LIMIT 1)
+                        ORDER BY c.datetimesubmitted DESC';
+    $resultcomp = @$link->query($sqlmycomplaints);
+    if ($resultcomp instanceof mysqli_result) {
+        while ($rc = $resultcomp->fetch_object()) {
+            $complaintsList[] = $rc;
+        }
+        $resultcomp->free();
+    }
+}
+
+$statusOptions = ['Being Treated', 'Treated', 'Closed'];
 ?>
+
 <script>
     function editComplaint(complaintid) {
-
-        window.location.href = "admin.home.php?m=complaints&id=" + complaintid;
-
+        window.location.href = "dashboard.php?m=complaints&id=" + encodeURIComponent(complaintid);
     }
 </script>
-<section id="basic-vertical-layouts">
-    <div class="row match-height">
-        <div class="col-md-4 col-12">
-            <div class="card" style="background:rgb(247, 242, 214);">
-                <div class="card-header">
-                    <h4 class="card-title" style="color:green;">Complaint Form <?php if (!empty($fullnames . $matnum)) {
-                        echo 'for <b>' . $fullnames . '(' . $matnum . ')</b>';
-                    } ?></h4>
-                </div>
-                <div class="card-content">
-                    <div class="card-body">
-                        <?php
-                        if (isset($_GET['emsg'])) {
-                            echo '<div class="alert alert-danger mb-2" role="alert">
-                        <strong>' . @$_GET['emsg'] . '</strong>
-                        </div>';
-                        } elseif (isset($_GET['msg'])) {
-                            echo '<div class="alert alert-success mb-2" role="alert">
-                        <strong>' . @$_GET['msg'] . '</strong> 
-                        </div>';
-                        }
-?>
-                        <form class="form form-vertical" action="controller/admin.updatecomplaint.php" method="post">
-                            <div class="form-body">
-                                <div class="row">
-                                    <div class="col-12">
-                                        <div class="form-group">
-                                            <label for="first-name-vertical">Subject*</label>
-                                            <input disabled type="text" id="first-name-vertical" class="form-control" name="subject" value="<?= @$fsubject ?>" placeholder="Subject of the Complaint" required>
-                                            <input type="hidden" name="complaintid" value="<?= @$fcomplaintid ?>" />
-                                        </div>
-                                    </div>
-                                    <div class="col-12">
-                                        <div class="form-group">
-                                            <label for="email-id-vertical">Complaint Details*</label>
-                                            <textarea disabled rows="3" id="complaintdetails" class="form-control" name="complaintdetails" placeholder="Complaint Details" required><?= @$fdescription ?></textarea>
-                                            <span style="font-weight:bold; font-size:0.8em; color:black; float:right;"><?= substr($fdatetimesubmitted, 0, 16) ?></span>
-                                        </div>
-                                    </div>
 
-                                    <div class="col-12">
-                                        <div class="form-group">
-                                            <label for="email-id-vertical">Reply to Complaint</label>
-                                            <textarea rows="3" id="replymessage" class="form-control" name="replymessage" placeholder="Complaint Reply"><?= @$freplymessage ?></textarea>
-                                            <span style="font-weight:bold; font-size:0.8em; color:black; float:right;"><?= substr($freplydatetime, 0, 16) ?></span>
-                                        </div>
-                                    </div>
+<div class="row">
+    <!-- Complaint Response Form -->
+    <div class="col-lg-4 col-md-5 col-12 mb-4">
+        <div class="card border-0 shadow-sm h-100" style="background: #fcfaf0;">
+            <div class="card-header bg-transparent border-bottom py-3">
+                <h4 class="card-title mb-0 text-success font-weight-bold">
+                    Complaint Form
+                    <?php if ($fullnames !== '' || $matnum !== ''): ?>
+                        <span class="d-block small text-dark font-weight-normal mt-1">
+                            For <strong><?= $e($fullnames) ?></strong>
+                            <?php if ($matnum !== ''): ?>
+                                (<?= $e($matnum) ?>)
+                            <?php endif; ?>
+                        </span>
+                    <?php endif; ?>
+                </h4>
+            </div>
 
-                                    <div class="col-12">
-                                        <div class="form-group">
-                                            <label for="email-id-vertical">Change Status from <b><?= $fstatus ?></b> TO :</label>
-                                            <select id="status" class="form-control" name="status" required>
-                                                <option>Being Treated</option>
-                                                <option>Treated</option>
-                                                <option>Closed</option>
-                                            </select>
-                                            <!-- <span style="font-weight:bold; font-size:0.8em; color:black; float:right;">Current status: <?= $fstatus ?></span> -->
-                                        </div>
-                                    </div>
-
-
-                                    <div class="col-12">
-                                        <button type="submit" class="btn btn-success mr-1 mb-1"><?php if (empty($fcomplaintid)) {
-                                            echo 'Submit';
-                                        } else {
-                                            echo 'Update';
-                                        } ?></button>
-                                        <button type="reset" class="btn btn-outline-warning mr-1 mb-1">Reset</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </form>
+            <div class="card-body">
+                <?php if ($flashErr !== ''): ?>
+                    <div class="alert alert-danger mb-3" role="alert">
+                        <strong><?= $e($flashErr) ?></strong>
                     </div>
-                </div>
+                <?php elseif ($flashMsg !== ''): ?>
+                    <div class="alert alert-success mb-3" role="alert">
+                        <strong><?= $e($flashMsg) ?></strong>
+                    </div>
+                <?php endif; ?>
+
+                <form class="form form-vertical" action="controller/admin.updatecomplaint.php" method="post">
+                    <input type="hidden" name="complaintid" value="<?= $fcomplaintid ?>">
+
+                    <div class="form-group">
+                        <label for="subject-field" class="font-weight-bold">Subject *</label>
+                        <input
+                            disabled
+                            type="text"
+                            id="subject-field"
+                            class="form-control"
+                            name="subject"
+                            value="<?= $e($fsubject) ?>"
+                            placeholder="Select a complaint to view subject"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="complaintdetails" class="font-weight-bold">Complaint Details *</label>
+                        <textarea
+                            disabled
+                            rows="3"
+                            id="complaintdetails"
+                            class="form-control"
+                            name="complaintdetails"
+                            placeholder="Complaint details will appear here"
+                        ><?= $e($fdescription) ?></textarea>
+                        <?php if ($fdatetimesubmitted !== ''): ?>
+                            <small class="text-muted font-weight-bold d-block text-right mt-1">
+                                Submitted: <?= $e(substr($fdatetimesubmitted, 0, 16)) ?>
+                            </small>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="replymessage" class="font-weight-bold">Reply to Complaint</label>
+                        <textarea
+                            rows="3"
+                            id="replymessage"
+                            class="form-control"
+                            name="replymessage"
+                            placeholder="Write response or resolution notes..."
+                        ><?= $e($freplymessage) ?></textarea>
+                        <?php if ($freplydatetime !== ''): ?>
+                            <small class="text-muted font-weight-bold d-block text-right mt-1">
+                                Replied: <?= $e(substr($freplydatetime, 0, 16)) ?>
+                            </small>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="status" class="font-weight-bold d-block">
+                            <?php if ($fstatus !== ''): ?>
+                                Change Status <span class="text-muted font-weight-normal">(Current: <strong><?= $e($fstatus) ?></strong>)</span> to:
+                            <?php else: ?>
+                                Complaint Status
+                            <?php endif; ?>
+                        </label>
+                        <select id="status" class="form-control" name="status" required>
+                            <?php foreach ($statusOptions as $opt): ?>
+                                <option value="<?= $e($opt) ?>" <?= $fstatus === $opt ? 'selected="selected"' : '' ?>>
+                                    <?= $e($opt) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center pt-1">
+                        <button type="submit" class="btn btn-success mr-2 mb-1" <?= $fcomplaintid <= 0 ? 'disabled' : '' ?>>
+                            <?= $fcomplaintid > 0 ? 'Update' : 'Submit' ?>
+                        </button>
+                        <button type="reset" class="btn btn-outline-warning mb-1">
+                            Reset
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
-        <div class="col-md-8 col-12">
-            <div class="card">
-                <div class="card-header">
-                    <h4 class="card-title" style="color:brown;">Current Semester Complaints</h4>
-                </div>
-                <div class="card-content">
-                    <div class="card-body">
-                        <div class="table-responsive">
+    </div>
 
-                            <table class="table table-striped mb-0  dataex-html5-selectors" style="font-size:0.8em;">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">&nbsp;</th>
-                                        <th scope="col">Date Submitted</th>
-                                        <th scope="col">Subject</th>
-                                        <th scope="col">Student Name</th>
-                                        <th scope="col">Matricule</th>
-                                        <th scope="col">Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
+    <!-- Current Semester Complaints Table -->
+    <div class="col-lg-8 col-md-7 col-12 mb-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between">
+                <h4 class="card-title mb-0 font-weight-bold" style="color: brown;">
+                    Current Semester Complaints
+                </h4>
+                <span class="badge badge-light border text-muted">
+                    <?= number_format(count($complaintsList)) ?> Total
+                </span>
+            </div>
+
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped table-sm mb-0 dataex-html5-selectors" style="font-size: 0.85em;">
+                        <thead>
+                            <tr>
+                                <th scope="col" class="text-center">Action</th>
+                                <th scope="col">Date Submitted</th>
+                                <th scope="col">Subject</th>
+                                <th scope="col">Student Name</th>
+                                <th scope="col">Matricule</th>
+                                <th scope="col">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (!empty($complaintsList)): ?>
+                                <?php foreach ($complaintsList as $rc): ?>
                                     <?php
-                                    $sqlmycomplaints = 'select * from tbl_studentcomplaints where (startyear=(select startyear from currentacademicyear)) AND (semester=(select termid from currentacademicyear)) order by datetimesubmitted desc';
-//echo $sqlmycomplaints;
-$resultcomp = mysqli_query($link, $sqlmycomplaints);
-if (mysqli_num_rows($resultcomp) > 0) {
-    while ($rc = mysqli_fetch_object($resultcomp)) {
-        $complaintid = $rc->complaintid;
-        $subject = $rc->subject;
-        $description = $rc->description;
-        $datetimesubmitted = substr($rc->datetimesubmitted, 0, 16);
-        $replydatetime = substr($rc->replydatetime, 0, 16);
-        $status = $rc->status;
-        $replymsg = $rc->replymessage;
-        $adminid = $rc->adminid;
-        $matnum = $rc->matnum;
-
-
-        $sqlstudent = "select fullnames from tbl_uploadstudents where matriculationno like '$matnum'";
-        $resultstud = mysqli_query($link, $sqlstudent);
-        $r = mysqli_fetch_object($resultstud);
-        $fullnames = $r->fullnames;
-
-        $edit = '<i onclick="editComplaint(' . $complaintid . ')" title="Treat/Update Complaint Status" style="color:blue;" class="feather icon-arrow-left"></i>&nbsp;';
-        /*$del = '<i onclick="deleteComplaint(' . $complaintid . ');" title="Delete Complaint" style="color:red;" class="feather icon-trash-2"></i>&nbsp;';
-        $view = '<i title="View Complaint" style="color:green;" class="feather icon-zoom-in"  data-toggle="modal" data-target="#viewComplaint" onclick="populateStudentComplaint(' . $complaintid . ',\'' . $matnum . '\');"></i>&nbsp;';
-        $cancel = '<i onclick="cancelComplaint(' . $complaintid . '); " title="Cancel this Complaint. It is my error." style="color:brown;" class="feather icon-x-circle"></i>&nbsp;';
-        */
-
-        // if ($status != 'Pending') {
-        //     $del = '';
-        //     $edit = '';
-        // }
-
-        // if ($status != 'Being Treated') {
-        //     $cancel = '';
-        // }
-
-
-        echo ' <tr>
-                                        <th scope="col" style="font-size:1.2em;">' . $edit . '</th>
-                                        <td>' . $datetimesubmitted . '</td>
-                                        <td title=" ' . $description . '">' . $subject . '</td>
-                                        <td>' . $fullnames . '</td>
-                                        <td>' . $matnum . '</td>
-                                        <td>' . $status . '</td>
-                                    </tr>';
-    }
-} else {
-    echo '<tr><td colspan="5" style="font-weight:bold; color:green;">**** No Complaint ****</td></tr>';
-}
-?>
-
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                                    $cid = (int) ($rc->complaintid ?? 0);
+                                    $subj = (string) ($rc->subject ?? '');
+                                    $desc = (string) ($rc->description ?? '');
+                                    $subDate = substr((string) ($rc->datetimesubmitted ?? ''), 0, 16);
+                                    $stat = (string) ($rc->status ?? '');
+                                    $mnum = (string) ($rc->matnum ?? '');
+                                    $sname = strtoupper((string) ($rc->fullnames ?? ''));
+                                    ?>
+                                    <tr>
+                                        <td class="text-center text-nowrap">
+                                            <button
+                                                type="button"
+                                                class="btn btn-link p-0 text-primary"
+                                                onclick="editComplaint(<?= $cid ?>)"
+                                                title="Treat / Update Complaint Status"
+                                            >
+                                                <i class="feather icon-arrow-left" style="font-size: 1.15em;"></i>
+                                            </button>
+                                        </td>
+                                        <td class="text-nowrap"><?= $e($subDate) ?></td>
+                                        <td title="<?= $e($desc) ?>"><?= $e($subj) ?></td>
+                                        <td><?= $e($sname !== '' ? $sname : '—') ?></td>
+                                        <td class="text-nowrap"><?= $e($mnum) ?></td>
+                                        <td class="text-nowrap"><?= $e($stat) ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <tr>
+                                    <td colspan="6" class="text-center font-weight-bold text-success py-4">
+                                        No complaints found for the current semester.
+                                    </td>
+                                </tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
     </div>
-</section>
+</div>

@@ -30,11 +30,11 @@ if ($_GET) {
     //end of logs
 
 
-    header('location:../admin.home.php?m=restricted&emsg=Record was Deleted!');
+    header('location:../dashboard.php?m=restricted&emsg=Record was Deleted!');
     exit;
 }//if get
 else {
-    header('location:../admin.home.php?m=restricted');
+    header('location:../dashboard.php?m=restricted');
     exit;
 
 }

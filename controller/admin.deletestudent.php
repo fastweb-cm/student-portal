@@ -4,12 +4,12 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 if (empty($_SESSION['aid'])) {
-    header("location:../index.php?emsg=Session Expired, or Permission denied");
+    header('location:../index.php?emsg=Session Expired, or Permission denied');
     exit;
 }
 if ($_GET) {
-    include("../model/rcs_config.php");
-    include("../model/db.uploadstudent.php");
+    include('../model/rcs_config.php');
+    include('../model/db.uploadstudent.php');
 
     $deletestudentid = (int)@$_GET['id'];
     $student = new uploadstudent();
@@ -20,7 +20,7 @@ if ($_GET) {
     $student->delete($deletestudentid);
 
     //start of logs
-    include("../model/db.logs.php");
+    include('../model/db.logs.php');
     $logs = new logs();
     $logs->category = 'Student';
     $logs->datetime = date('Y-m-d H:i:s');
@@ -30,11 +30,11 @@ if ($_GET) {
     //end of logs
 
 
-    header("location:../admin.home.php?m=students&emsg=Record was Deleted!");
+    header('location:../dashboard.php?m=students&emsg=Record was Deleted!');
     exit;
 }//if get
 else {
-    header("location:../admin.home.php?m=students");
+    header('location:../dashboard.php?m=students');
     exit;
 
 }

@@ -25,7 +25,7 @@ if ($_POST) {
     $resultst = mysqli_query($link, $resultst);
     $rst = mysqli_fetch_object($resultst);
     if ($rst->status == 'signup' || empty($rst->status)) {
-        header('location:../admin.home.php?m=students&msg=Update was successful!');
+        header('location:../dashboard.php?m=students&msg=Update was successful!');
         exit;
     }
 
@@ -348,15 +348,15 @@ if ($_POST) {
 
         if ($successmsg == 'success') {
             $mailsent = ' Email was Successfully sent to student';
-            header('location:../admin.home.php?m=students&msg=' . $mailsent);
+            header('location:../dashboard.php?m=students&msg=' . $mailsent);
             exit;
         } else {
             $mailsent = ' Email could not be sent to student due to technical issues';
-            header('location:../admin.home.php?m=students&emsg=' . $mailsent);
+            header('location:../dashboard.php?m=students&emsg=' . $mailsent);
             exit;
         }
     } else {
-        header('location:../admin.home.php?m=students&msg=No change was made');
+        header('location:../dashboard.php?m=students&msg=No change was made');
         exit;
     }
 }

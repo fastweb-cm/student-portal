@@ -1,41 +1,151 @@
+<?php
+
+declare(strict_types=1);
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
+
+$ses_school = (string) ($_SESSION['ses_school'] ?? '');
+$ses_department = (string) ($_SESSION['ses_department'] ?? '');
+$ses_program = (string) ($_SESSION['ses_program'] ?? '');
+
+if (!(((int) ($_SESSION['aid'] ?? 0)) > 0)) {
+    header('Location: ../index.php?emsg=' . urlencode('login required'));
+    exit;
+}
+
+if (!isset($link) || !($link instanceof mysqli)) {
+    if (file_exists(__DIR__ . '/../config/rcs_config.php')) {
+        include_once __DIR__ . '/../config/rcs_config.php';
+    } elseif (file_exists(__DIR__ . '/model/rcs_config.php')) {
+        include_once __DIR__ . '/model/rcs_config.php';
+    }
+}
+
+$studentcount = 0;
+if (isset($link) && $link instanceof mysqli) {
+    $resSc = @$link->query('SELECT COUNT(*) AS tot FROM tbl_restrictedstudents WHERE matnum IS NOT NULL');
+    if ($resSc instanceof mysqli_result) {
+        $rsc = $resSc->fetch_object();
+        $resSc->free();
+        if ($rsc) {
+            $studentcount = (int) ($rsc->tot ?? 0);
+        }
+    }
+}
+
+$errorRecords = (isset($_SESSION['errorrecord']) && is_array($_SESSION['errorrecord'])) ? $_SESSION['errorrecord'] : [];
+$errorDetails = (isset($_SESSION['error']) && is_array($_SESSION['error'])) ? $_SESSION['error'] : [];
+$searchKeyword = isset($_POST['keyword']) ? trim((string) $_POST['keyword']) : '';
+
+$schools = [];
+$departments = [];
+$programmes = [];
+$restrictedRows = [];
+
+if (isset($link) && $link instanceof mysqli) {
+    $resSch = @$link->query('SELECT DISTINCT faculty AS schoolname FROM tbl_uploadstudents WHERE faculty IS NOT NULL AND faculty <> "" ORDER BY faculty');
+    if ($resSch instanceof mysqli_result) {
+        while ($r = $resSch->fetch_object()) {
+            $schools[] = (string) ($r->schoolname ?? '');
+        }
+        $resSch->free();
+    }
+
+    $schoolFilterSql = $ses_school !== ''
+        ? " AND faculty = '" . $link->real_escape_string($ses_school) . "'"
+        : '';
+    $resDept = @$link->query("SELECT DISTINCT department FROM tbl_uploadstudents WHERE department IS NOT NULL AND department <> '' {$schoolFilterSql} ORDER BY department");
+    if ($resDept instanceof mysqli_result) {
+        while ($r = $resDept->fetch_assoc()) {
+            $departments[] = (string) ($r['department'] ?? '');
+        }
+        $resDept->free();
+    }
+
+    $deptFilterSql = $ses_department !== ''
+        ? " AND department = '" . $link->real_escape_string($ses_department) . "'"
+        : '';
+    $resProg = @$link->query("SELECT DISTINCT programme FROM tbl_uploadstudents WHERE programme IS NOT NULL AND programme <> '' {$deptFilterSql} ORDER BY programme");
+    if ($resProg instanceof mysqli_result) {
+        while ($r = $resProg->fetch_object()) {
+            $programmes[] = (string) ($r->programme ?? '');
+        }
+        $resProg->free();
+    }
+
+    if ($searchKeyword !== '') {
+        $safeKw = $link->real_escape_string($searchKeyword);
+        $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty,
+                          b.rsid, b.reason, b.status, b.datemodified
+                   FROM tbl_uploadstudents a
+                   INNER JOIN tbl_restrictedstudents b ON a.matriculationno = b.matnum
+                   WHERE (a.fullnames LIKE '%{$safeKw}%' OR a.matriculationno LIKE '%{$safeKw}%')
+                   ORDER BY a.programme ASC";
+    } else {
+        $appendschool = $ses_school !== ''
+            ? " AND a.faculty LIKE '%" . $link->real_escape_string($ses_school) . "%'"
+            : '';
+        $appenddepartment = $ses_department !== ''
+            ? " AND a.department LIKE '%" . $link->real_escape_string($ses_department) . "%'"
+            : '';
+        $appendprogram = $ses_program !== ''
+            ? " AND a.programme LIKE '%" . $link->real_escape_string($ses_program) . "%'"
+            : '';
+
+        $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty,
+                          b.rsid, b.reason, b.status, b.datemodified
+                   FROM tbl_uploadstudents a
+                   INNER JOIN tbl_restrictedstudents b ON a.matriculationno = b.matnum
+                   WHERE 1 {$appendschool} {$appenddepartment} {$appendprogram}
+                   ORDER BY a.programme ASC";
+    }
+
+    $result = @$link->query($query2);
+    if ($result instanceof mysqli_result) {
+        while ($obj = $result->fetch_object()) {
+            $restrictedRows[] = $obj;
+        }
+        $result->free();
+    }
+}
+?>
+
 <script>
     function updateStudentRestriction(id) {
         $.ajax({
             url: 'controller/ajax.getrestrictedstudent.php',
-            data: {
-                rsid: id
-            },
+            data: { rsid: id },
             type: 'post',
-            success: function(data) {
-
+            success: function (data) {
                 $("#viewRestrictedStudent").html(data);
             }
         });
-
     }
 
     function deleteStudentRestriction(rsid, fullname) {
-        var content = '<h4>Are you sure you want to remove this student : <b>' + fullname + '</b> from the restriction list to view results?</h4><p><a href="controller/admin.deleterestrictstudent.php?id=' + rsid + '"><button class="btn btn-danger">Confirm Delete</button></a></p>';
-        $('#deleteContent').html(content);
-    }
+        var $container = $('#deleteContent').empty();
+        var $msg = $('<p class="mb-3"></p>').text('Are you sure you want to remove this student from the restriction list to view results: ');
+        $msg.append($('<strong></strong>').text(fullname));
 
+        var $link = $('<a></a>')
+            .addClass('btn btn-danger')
+            .attr('href', 'controller/admin.deleterestrictstudent.php?id=' + encodeURIComponent(rsid))
+            .text('Confirm Delete');
 
-    function deleteGuardian(guardianid, gfullname) {
-        var content = '<h4>Are you sure you want to delete the guardian record: <b>' + gfullname + '</b>?</h4><p><a href="controller/admin.deleteguardian.php?id=' + guardianid + '"><button class="btn btn-danger">Confirm Delete</button></a></p>';
-        $('#deleteContent').html(content);
+        $container.append($msg, $link);
     }
 
     function RefreshDepartment(schoolcode) {
-        var schoolcode = schoolcode.value;
-
+        var val = schoolcode.value;
         $.ajax({
             url: 'controller/ajax.populatedepartment.php',
-            data: {
-                code: schoolcode
-            },
+            data: { code: val },
             type: 'post',
-            success: function(data) {
-
+            success: function (data) {
                 $("#department").html(data);
                 $("#program").html('<option value="">All Programmes</option>');
             }
@@ -43,459 +153,305 @@
     }
 
     function RefreshProgram(department) {
-        var department1 = department.value;
-
+        var val = department.value;
         $.ajax({
             url: 'controller/ajax.populateprogram.php',
-            data: {
-                code: department1
-            },
+            data: { code: val },
             type: 'post',
-            success: function(data) {
-
+            success: function (data) {
                 $("#program").html(data);
             }
         });
     }
+
+    $(function () {
+        $(document).on('change', '#restrictedstudentscsv', function () {
+            var fileName = $(this).val() ? String($(this).val()).split('\\').pop() : 'Choose CSV file';
+            $(this).siblings('.custom-file-label').addClass('selected').text(fileName);
+        });
+
+        $(document).on('click', '.btn-edit-restriction', function () {
+            updateStudentRestriction($(this).data('rsid'));
+        });
+
+        $(document).on('click', '.btn-delete-restriction', function () {
+            deleteStudentRestriction($(this).data('rsid'), String($(this).data('fullname') || ''));
+        });
+    });
 </script>
-<?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-//inspect session
 
-$ses_school = @$_SESSION['ses_school'];
-$ses_department = @$_SESSION['ses_department'];
-$ses_program = @$_SESSION['ses_program'];
+<!-- Upload Restricted Students Card -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h4 class="card-title mb-1">Restricted Students from Viewing Results</h4>
+            <p class="text-muted small mb-0">
+                Currently: <strong><?= number_format($studentcount) ?></strong> Restricted Student(s)
+            </p>
+        </div>
+        <a href="assets/samples/sample_restrictedstudents.csv" class="btn btn-outline-primary btn-sm" download>
+            Download CSV Template
+        </a>
+    </div>
 
-if (!($_SESSION['aid'] > 0)) {
-    header('location:../index.php?emsg=login required');
-    exit;
-}
+    <div class="card-body">
 
-include('model/rcs_config.php');
+        <div class="border rounded p-3 p-md-4 mb-3 bg-white">
+            <div class="d-flex flex-wrap align-items-center justify-content-between mb-2">
+                <h5 class="mb-0 font-weight-bold text-primary">Use .CSV File Only</h5>
+                <span class="badge badge-secondary text-muted">One file at a time</span>
+            </div>
+            <p class="text-muted small mb-3">
+                Existing restriction records matching uploaded entries will be updated unless you check <strong>Skip Existing Records</strong>.
+            </p>
 
-?>
-
-
-<?php
-$sqlstudentrestrictcount = 'select count(*) as tot from tbl_restrictedstudents where matnum is not NULL';
-$resultsc = mysqli_query($link, $sqlstudentrestrictcount);
-$rsc = mysqli_fetch_object($resultsc);
-$studentcount = (int)$rsc->tot;
-?>
-<section id="accordion-with-margin">
-    <div class="row">
-        <div class="col-sm-12">
-            <div class="card collapse-icon accordion-icon-rotate">
-                <div class="card-header">
-                    <h4 style="color:brown;" class="card-title">Restricted Students from viewing Results [Currently: <b><?= @$studentcount ?></b> students]</h4>
-                </div>
-                <div class="card-body">
-                    <?php
-                    if (isset($_GET['emsg'])) {
-                        echo '<div class="alert alert-danger mb-2" role="alert">
-                            <strong>' . @$_GET['emsg'] . '</strong>
-                            </div>';
-                    } elseif (isset($_GET['msg'])) {
-                        echo '<div class="alert alert-success mb-2" role="alert">
-                            <strong>' . @$_GET['msg'] . '</strong> 
-                            </div>';
-                    }
-?>
-                    <div class="accordion" id="accordionExample">
-                        <div class="collapse-margin">
-                            <div class="card-header" id="dsr" data-toggle="" role="button" data-target="#collapseThree" aria-expanded="false" aria-controls="collapseThree">
-                                <span class="lead collapse-title" style="color:blue; font-weight:bold;">
-                                    Use .CSV file ONLY
-                                </span>
-                            </div>
-                            <div id="collapseThree" class="" aria-labelledby="headingThree" data-parent="#accordionExample">
-                                <div class="card-body">
-                                    You can download a template from here, and use to fill and upload your student restriction data. [<a href="assets/samples/sample_restrictedstudents.csv">Download Template</a>]
-                                    <section id="frmRestrictedStudents">
-                                        <div class="row match-height">
-                                            <div class="col-12">
-                                                <div class="card">
-
-                                                    <div class="card-content">
-                                                        <div class="card-body">
-                                                            <form class="form" method="post" enctype="multipart/form-data" action="controller/admin.uploadrestrictedstudentscsv.php">
-                                                                <div class="form-body">
-                                                                    <div class="row">
-                                                                        <div class="col-md-6 col-6">
-                                                                            <div class="form-label-group">
-                                                                                <fieldset class="form-group">
-                                                                                    <label for="basicInputFile"><b>Restricted Students' .csv File (One file at a time)</a></b></label>
-                                                                                    <div class="custom-file">
-                                                                                        <input required type="file" class="custom-file-input" id="restrictedstudentscsv" name="restrictedstudentscsv">
-                                                                                        <label class="custom-file-label" for="restrictedstudentscsv">Choose file</label>
-                                                                                        <p>
-                                                                                            Warning! For existing records, they will be updated.
-                                                                                        </p>
-                                                                                    </div>
-
-                                                                                </fieldset>
-                                                                            </div>
-
-                                                                        </div>
-                                                                        <div class="col-md-6 mt-3 col-12">
-                                                                            <input type="checkbox" name="skipexisting" value="1" /><label>Skip Existing Records</label>
-                                                                        </div>
-
-                                                                    </div>
-
-                                                                </div>
-                                                                <div class="row">
-                                                                    <div class="col-md-6">
-                                                                        <input type="submit" class="btn btn-success" name="btnUploadRestrictedStudents" value="Upload Now" />
-                                                                    </div>
-
-                                                                </div>
-
-                                                            </form>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </section>
-                                    <section>
-                                        <div class="row match-height">
-                                            <div class="col-12">
-                                                <div class="card">
-
-                                                    <div class="card-content">
-                                                        <div class="card-body">
-                                                            <?php
-                                        if (!empty($_SESSION['errorrecord'])) {
-                                            echo '<div class="row" style="color:red;">
-                                             <h3>CSV File Error Rows</h3>
-                                                <div class="col-md-12 col-12" style="border:1px solid red;">';
-
-                                            foreach ($_SESSION['errorrecord'] as $key => $val) {
-                                                $val = $val + 1; //+1 because of title row
-                                                echo '<p><b style="color:blue;">Row#' . $val . '</b>: ';
-                                                print_r($_SESSION['error'][$key]);
-                                                echo '</p>';
-                                            }
-                                            echo '</div>
-
-                                                 </div>';
-                                        }
-
-?>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </section>
-
-                                </div>
-                            </div>
+            <form method="post" enctype="multipart/form-data" action="controller/admin.uploadrestrictedstudentscsv.php">
+                <div class="form-row">
+                    <div class="col-lg-8 col-md-10 col-12 mb-3">
+                        <label for="restrictedstudentscsv" class="font-weight-bold d-block">Restricted Students' .csv File</label>
+                        <div class="custom-file">
+                            <input required type="file" accept=".csv,text/csv" class="custom-file-input" id="restrictedstudentscsv" name="restrictedstudentscsv">
+                            <label class="custom-file-label text-truncate" for="restrictedstudentscsv">Choose CSV file</label>
                         </div>
 
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<section id="accordion-with-margin">
-    <div class="row">
-        <div class="col-sm-12">
-            <div class="card collapse-icon accordion-icon-rotate">
-                <div class="card-header">
-                    <h4 class="card-title">Filter School/Department/Programme</h4>
-                </div>
-                <div class="card-body">
-
-                    <form id="form1" name="form1" method="post" action="controller/action_newstudents.php?returnurl=restricted">
-
-                        <div class="row">
-                            <div class="col-md-4 col-10">
-                                <select onchange="RefreshDepartment(this);" class="form-control" name="school">
-                                    <option value="">All Schools</option>
-                                    <?php
-                                    $sqlschool = 'select distinct(faculty) as schoolname from tbl_uploadstudents where 1';
-$resultsc = mysqli_query($link, $sqlschool);
-while ($rsc = mysqli_fetch_object($resultsc)) {
-    $schoolcode = $rsc->schoolname;
-    if ($schoolcode == $ses_school) {
-        $selected = ' selected="selected" ';
-    } else {
-        $selected = '';
-    }
-    $schooldesc = $rsc->schoolname;
-    echo '<option ' . $selected . '  value="' . $schoolcode . '">' . $schooldesc . '</option>';
-}
-?>
-
-                                </select>
-                                <label><b>School</b></label>
-
-                            </div>
-                            <div class="col-md-2 col-6">
-                                <select onchange="RefreshProgram(this);" class="form-control" name="department" id="department">
-                                    <option value="0">All Departments</option>
-                                    <?php //add more items from database
-
-if (!empty($_SESSION['ses_school'])) {
-    $appendschool = " AND faculty='$ses_school'";
-} else {
-    $appendschool = '';
-}
-$quer = "select distinct(department) as department from tbl_uploadstudents where 1 $appendschool order by department";
-
-$rsrcResult = mysqli_query($link, $quer);
-
-
-
-while ($arrayRow = mysqli_fetch_assoc($rsrcResult)) {
-
-    $strA = $arrayRow['department'];
-
-    $strB = $arrayRow['department'];
-    if ($strA == $ses_department) {
-        echo "<option value=\"$strA\" selected=\"selected\">$strB</option>\n";
-    } else {
-        echo "<option value=\"$strA\">$strB</option>\n";
-    }
-}
-
-?>
-                                </select>
-                                <label><b>Department</b></label>
-                            </div>
-
-                            <div class="col-md-2 col-6">
-                                <select class="form-control" name="program" id="program">
-                                    <option value="">All Programmes</option>
-                                    <?php
-if (!empty($_SESSION['ses_department'])) {
-    $appenddepartment = " AND department='$ses_department'";
-} else {
-    $appenddepartment = '';
-}
-$sqlstatus = "select distinct(programme) as programme from tbl_uploadstudents where 1 $appenddepartment";
-$resultstatus = mysqli_query($link, $sqlstatus);
-while ($rst = mysqli_fetch_object($resultstatus)) {
-
-    $programme = $rst->programme;
-    if ($programme == $ses_program) {
-        $programmeselect = 'selected="selected" ';
-    } else {
-        $programmeselect = '';
-    }
-
-    echo '<option ' . $programmeselect . ' value="' . $programme . '">' . $programme . '</option>';
-}
-?>
-
-                                </select>
-                                <label><b>Programme</b></label>
-                            </div>
-
-                            <div class="col-md-3 col-12">
-
-                                <button type="submit" class="btn btn-outline-primary round mr-1 mb-1 waves-effect waves-light" name="clist" id="clist">Start</button>
-                            </div>
-
-
-                        </div>
-                    </form>
-
-
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<section id="column-selectors">
-    <div class="row">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-header">
-                    <h4 id="cl" class="card-title" style="color:blue; font-weight:bold;">Class List (<span style="color:brown; font-size:0.8em;" data-toggle="modal" data-target="#searchStudent">Click for more Students Search</span>)</h4>
-                </div>
-                <div class="card-content">
-                    <div class="card-body card-dashboard">
-                        <div class="table-responsive">
-                            <table class="table table-striped dataex-html5-selectors">
-                                <thead>
-                                    <tr>
-                                        <th>Action</th>
-                                        <th>Student Name</th>
-                                        <th>Reg#</th>
-                                        <th>Reason</th>
-                                        <th>Status</th>
-                                        <th>Programme</th>
-                                        <th>Department</th>
-                                        <th>Enrolment date</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-
-                                    <?php
-if (!empty($ses_school)) {
-    $appendschool = " AND a.faculty like '%$ses_school%'";
-}
-if (!empty($ses_department)) {
-    $appenddepartment = " AND a.department like '%$ses_department%'";
-}
-if (!empty($ses_program)) {
-    $appendprogram = " AND a.programme like '%$ses_program%'";
-}
-
-if (!empty($_POST['keyword'])) {
-    //construct a search query rather
-    //split into two names using space
-    $keyw = $_POST['keyword'];
-    $keywords = explode(' ', $_POST['keyword'], 2);
-    $key1 = $keywords[0];
-    if (!empty($keywords[2])) {
-        $key2 = $keywords[2];
-    } else {
-        $key2 = '';
-    }
-
-    $query2 = "SELECT a.*,b.rsid,b.reason, b.status, b.datemodified FROM `tbl_uploadstudents` a, tbl_restrictedstudents b WHERE (a.matriculationno=b.matnum) AND (a.fullnames like '%$keyw%' or a.matriculationno like '%$keyw%') AND (a.matriculationno in (select matnum from tbl_restrictedstudents) )";
-} else {
-    $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.password, b.rsid, b.reason, b.status, b.datemodified from tbl_uploadstudents a, tbl_restrictedstudents b where a.matriculationno=b.matnum AND a.matriculationno in (select matnum from tbl_restrictedstudents)  $appendschool $appenddepartment $appendprogram order by a.programme asc";
-}
-// echo $query2;
-$result = mysqli_query($link, $query2);
-$numrows = mysqli_num_rows($result);
-if ($numrows > 0) {
-    for ($i = 0; $i < $numrows; $i++) {
-        $rows = mysqli_fetch_object($result);
-        $sn = $i + 1;
-        $studentid = $rows->studentid;
-        $matriculationno = $rows->matriculationno;
-        $fullnames = strtoupper($rows->fullnames);
-        $gender = $rows->gender;
-        $admissiondate = $rows->admissiondate;
-        $department = $rows->department;
-        $faculty = $rows->faculty;
-        $password = $rows->password;
-        $reason = $rows->reason;
-        $status = $rows->status;
-        $rsid = $rows->rsid;
-        $programme = $rows->programme;
-        $datemodified = $rows->datemodified;
-
-
-
-        //<td> <i style="color:green;" class="feather icon-eye" data-toggle="modal" data-target="#viewStudent" onclick="populateStudentDetails('.$studentid.');" ></i> | <a href="?m=students&id='.$studentid.'"><i style="color:blue;" class="feather icon-edit"></i></a> |  <i style="color:red;" class="feather icon-trash" data-toggle="modal" data-target="#deleteStudent" onclick="deleteStudent('.$studentid.',\''.$fullname.'\');" ></i>|'.$addclone.'</td>
-        echo ' <tr>
-                                                        <td><i style="color:blue;" class="feather icon-edit" data-toggle="modal" data-target="#viewStudent" onclick="updateStudentRestriction(' . $rsid . ');" ></i> | <i style="color:red;" class="feather icon-trash" data-toggle="modal" data-target="#deleteStudent" onclick="deleteStudentRestriction(' . $rsid . ',\'' . $fullnames . '\');" ></i></td>
-                                                       
-                                                        <td>' . $fullnames . '</td>
-                                                        <td><center>' . $matriculationno . '</center></td>
-                                                        <td title="Modified on ' . $datemodified . '"><center>' . $reason . '</center></td>
-                                                        <td><center>' . $status . '</center></td>
-                                                        <td>' . $programme . '</td>
-                                                        <td title="' . $faculty . '" ><center>' . $department . '</center></td>
-                                                        <td><center>' . $admissiondate . '</center></td>
-
-                                                      </tr>';
-    }
-} else {
-    echo '<tr>
-
-                                                        <td colspan="8">****** LIST IS EMPTY For this Query *****</td>
-                                                      
-                                                      </tr>';
-}
-?>
-
-                                <tfoot>
-
-                                </tfoot>
-                            </table>
+                        <div class="custom-control custom-checkbox mt-1">
+                            <input type="checkbox" class="custom-control-input" id="skipexisting_rest" name="skipexisting" value="1">
+                            <label class="custom-control-label" for="skipexisting_rest">Skip Existing Records</label>
                         </div>
                     </div>
                 </div>
-            </div>
+
+                <div class="mt-2">
+                    <button type="submit" class="btn btn-success" name="btnUploadRestrictedStudents" value="Upload Now">
+                        Upload Now
+                    </button>
+                </div>
+            </form>
         </div>
+
+        <?php if (!empty($errorRecords)): ?>
+            <div class="alert alert-danger mb-0" role="alert">
+                <h5 class="alert-heading mb-2">CSV File Error Rows</h5>
+                <div class="small" style="max-height: 240px; overflow-y: auto;">
+                    <?php foreach ($errorRecords as $key => $val): ?>
+                        <?php
+                        $rowNum = (int) $val + 1;
+                        $detail = $errorDetails[$key] ?? '';
+                        $detailText = is_array($detail)
+                            ? implode('; ', array_map(static fn ($item) => (string) $item, $detail))
+                            : (string) $detail;
+                        ?>
+                        <div class="mb-1">
+                            <strong>Row #<?= $rowNum ?>:</strong> <?= $e($detailText) ?>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
     </div>
-</section>
+</div>
 
+<!-- Filter Card -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h4 class="card-title mb-0">Filter School / Department / Programme</h4>
+    </div>
+    <div class="card-body">
+        <form id="form1" name="form1" method="post" action="controller/action_newstudents.php?returnurl=restricted">
+            <div class="form-row align-items-end">
+                <div class="col-lg-4 col-md-6 col-12 mb-3">
+                    <label for="school" class="font-weight-bold">School</label>
+                    <select id="school" onchange="RefreshDepartment(this);" class="form-control" name="school">
+                        <option value="">All Schools</option>
+                        <?php foreach ($schools as $schoolName): ?>
+                            <option value="<?= $e($schoolName) ?>" <?= $schoolName === $ses_school ? 'selected="selected"' : '' ?>>
+                                <?= $e($schoolName) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
 
+                <div class="col-lg-3 col-md-6 col-12 mb-3">
+                    <label for="department" class="font-weight-bold">Department</label>
+                    <select id="department" onchange="RefreshProgram(this);" class="form-control" name="department">
+                        <option value="">All Departments</option>
+                        <?php foreach ($departments as $deptName): ?>
+                            <option value="<?= $e($deptName) ?>" <?= $deptName === $ses_department ? 'selected="selected"' : '' ?>>
+                                <?= $e($deptName) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
 
-<!-- Modal to Delete Something -->
-<div class="modal fade text-left" id="deleteStudent" tabindex="-1" role="dialog" aria-labelledby="myModalLabel33" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h4 class="modal-title" id="myModalLabel33">Do you want to Delete this Record?</h4>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <div class="col-lg-3 col-md-6 col-12 mb-3">
+                    <label for="program" class="font-weight-bold">Programme</label>
+                    <select id="program" class="form-control" name="program">
+                        <option value="">All Programmes</option>
+                        <?php foreach ($programmes as $progName): ?>
+                            <option value="<?= $e($progName) ?>" <?= $progName === $ses_program ? 'selected="selected"' : '' ?>>
+                                <?= $e($progName) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="col-lg-2 col-md-6 col-12 mb-3">
+                    <button type="submit" class="btn btn-outline-primary btn-block" name="clist" id="clist">
+                        Start
+                    </button>
+                </div>
             </div>
+        </form>
+    </div>
+</div>
 
-            <div class="modal-body" id="deleteContent">
+<!-- Restricted Students Table Card -->
+<div class="card border-0 shadow-sm mb-4" id="cl">
+    <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <h4 class="card-title mb-0 text-primary font-weight-bold">Restricted Students List</h4>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#searchStudent">
+            Search Student (Name / Reg#)
+        </button>
+    </div>
 
-            </div>
-            <div class="modal-footer">
-                <p style="color:red;">This student will now be able to view his/her results</p>
-            </div>
-
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-striped table-sm dataex-html5-selectors mb-0">
+                <thead>
+                    <tr>
+                        <th>Action</th>
+                        <th>Student Name</th>
+                        <th class="text-center">Reg#</th>
+                        <th class="text-center">Reason</th>
+                        <th class="text-center">Status</th>
+                        <th>Programme</th>
+                        <th class="text-center">Department</th>
+                        <th class="text-center">Enrolment Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (!empty($restrictedRows)): ?>
+                        <?php foreach ($restrictedRows as $row): ?>
+                            <?php
+                            $rsid = (int) ($row->rsid ?? 0);
+                            $fullnames = strtoupper((string) ($row->fullnames ?? ''));
+                            $matriculationno = (string) ($row->matriculationno ?? '');
+                            $reason = (string) ($row->reason ?? '');
+                            $status = (string) ($row->status ?? '');
+                            $programme = (string) ($row->programme ?? '');
+                            $department = (string) ($row->department ?? '');
+                            $faculty = (string) ($row->faculty ?? '');
+                            $admissiondate = (string) ($row->admissiondate ?? '');
+                            $datemodified = (string) ($row->datemodified ?? '');
+                            ?>
+                            <tr>
+                                <td class="text-nowrap">
+                                    <button
+                                        type="button"
+                                        class="btn btn-link p-0 mr-2 text-primary btn-edit-restriction"
+                                        data-toggle="modal"
+                                        data-target="#viewStudent"
+                                        data-rsid="<?= $rsid ?>"
+                                        title="Edit Restriction"
+                                    >
+                                        <i class="feather icon-edit"></i>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="btn btn-link p-0 text-danger btn-delete-restriction"
+                                        data-toggle="modal"
+                                        data-target="#deleteStudent"
+                                        data-rsid="<?= $rsid ?>"
+                                        data-fullname="<?= $e($fullnames) ?>"
+                                        title="Remove Restriction"
+                                    >
+                                        <i class="feather icon-trash"></i>
+                                    </button>
+                                </td>
+                                <td><?= $e($fullnames) ?></td>
+                                <td class="text-center"><?= $e($matriculationno) ?></td>
+                                <td class="text-center" title="Modified on <?= $e($datemodified) ?>"><?= $e($reason) ?></td>
+                                <td class="text-center"><?= $e($status) ?></td>
+                                <td><?= $e($programme) ?></td>
+                                <td class="text-center" title="<?= $e($faculty) ?>"><?= $e($department) ?></td>
+                                <td class="text-center"><?= $e($admissiondate) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-4">
+                                No restricted student records found for this query.
+                            </td>
+                        </tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
 
-<!--modal to view student-->
-<div class="modal fade text-left" id="viewStudent" tabindex="-1" role="dialog" aria-labelledby="myModalLabel33" aria-hidden="true">
+<!-- Modal: Delete Restriction -->
+<div class="modal fade text-left" id="deleteStudent" tabindex="-1" role="dialog" aria-labelledby="deleteStudentLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h4 class="modal-title" id="myModalLabel33">View Restricted Students Details</h4>
+                <h4 class="modal-title" id="deleteStudentLabel">Remove Restriction?</h4>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
-
-            <div class="modal-body" id="viewRestrictedStudent">
+            <div class="modal-body" id="deleteContent"></div>
+            <div class="modal-footer justify-content-start">
+                <p class="text-danger small mb-0">
+                    This student will now be able to view his/her results.
+                </p>
             </div>
-            <!-- <div class="modal-footer">
-                <button type="button" class="btn btn-primary" data-dismiss="modal">Update</button>
-            </div> -->
-
         </div>
     </div>
 </div>
 
-
-<!--modal to search student-->
-<div class="modal fade text-left" id="searchStudent" tabindex="-1" role="dialog" aria-labelledby="myModalLabel33" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered  modal-lg" role="document">
+<!-- Modal: View/Edit Restricted Student -->
+<div class="modal fade text-left" id="viewStudent" tabindex="-1" role="dialog" aria-labelledby="viewStudentLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h4 class="modal-title" id="myModalLabel33">Search Student</h4>
+                <h4 class="modal-title" id="viewStudentLabel">Restricted Student Details</h4>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
-            <form action="admin.home.php?m=restricted#cl" enctype="multipart/form-data" method="post" name="frmSearch">
+            <div class="modal-body" id="viewRestrictedStudent"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Search Student -->
+<div class="modal fade text-left" id="searchStudent" tabindex="-1" role="dialog" aria-labelledby="searchStudentLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="searchStudentLabel">Search Restricted Student</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <form action="dashboard.php?m=restricted#cl" method="post" name="frmSearch">
                 <div class="modal-body" id="searchstudentfrm">
-                    <div class="row">
-                        <div class="col-md-8 col-12">
-
-                            <input type="text" class="form-control" name="keyword" value="<?= $_POST['keyword'] ?>" placeholder="Enter Student Name or Reg# to Search" />
-
+                    <div class="form-row align-items-center">
+                        <div class="col-md-8 col-12 mb-2 mb-md-0">
+                            <input
+                                type="text"
+                                class="form-control"
+                                name="keyword"
+                                value="<?= $e($searchKeyword) ?>"
+                                placeholder="Enter Student Name or Reg# to Search"
+                            />
                         </div>
                         <div class="col-md-4 col-12">
-                            <button class="btn btn-success">Search</button>
+                            <button type="submit" class="btn btn-success btn-block">Search</button>
                         </div>
                     </div>
                 </div>
-                <!-- <div class="modal-footer">
-                                                                <button type="button" class="btn btn-primary" data-dismiss="modal">Login</button>
-                                                            </div> -->
             </form>
         </div>
     </div>
