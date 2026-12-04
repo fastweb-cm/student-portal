@@ -1,114 +1,203 @@
 <?php
 
+declare(strict_types=1);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+
 if (empty($_SESSION['aid'])) {
-    header('location:../index.php?msg=Session Expired, or Permission denied');
+    header('Location: ../index.php?msg=' . urlencode('Session Expired, or Permission denied'));
     exit;
 }
-unset($_SESSION['error']);
-unset($_SESSION['errorrecord']);
 
-include('../model/rcs_config.php');
-if (isset($_POST['btnUploadMarksheet'])) {
-    if ($_FILES['marksheetcsv']['type'] != 'text/csv') {
-        header('location:../admin.home.php?m=uploadmarks&emsg=File type must be .CSV');
+unset($_SESSION['error'], $_SESSION['errorrecord']);
+
+include_once __DIR__ . '/../config/rcs_config.php';
+
+if (!isset($_POST['btnUploadMarksheet'])) {
+    header('Location: ../dashboard.php?m=uploadmarks');
+    exit;
+}
+
+$file = $_FILES['marksheetcsv'] ?? null;
+if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || empty($file['tmp_name'])) {
+    header('Location: ../dashboard.php?m=uploadmarks&emsg=' . urlencode('Please select a valid .CSV file to upload.'));
+    exit;
+}
+
+$ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+$mime = strtolower((string) ($file['type'] ?? ''));
+$allowedMimes = ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', ''];
+
+if ($ext !== 'csv' || !in_array($mime, $allowedMimes, true)) {
+    header('Location: ../dashboard.php?m=uploadmarks&emsg=' . urlencode('File type must be .CSV'));
+    exit;
+}
+
+if (!isset($link) || !($link instanceof mysqli)) {
+    header('Location: ../dashboard.php?m=uploadmarks&emsg=' . urlencode('Database connection unavailable.'));
+    exit;
+}
+
+// Get the last batch number
+$batchno = date('Y-m-d') . '|1';
+$resBatch = @$link->query('SELECT MAX(uploadbatchno) AS lastbatchno FROM tbl_uploadmarks');
+if ($resBatch instanceof mysqli_result) {
+    $rb = $resBatch->fetch_object();
+    $resBatch->free();
+    if ($rb && !empty($rb->lastbatchno)) {
+        $lb = explode('|', (string) $rb->lastbatchno);
+        $nextno = ((int) ($lb[1] ?? 0)) + 1;
+        $batchno = date('Y-m-d') . '|' . $nextno;
+    }
+}
+
+$skipexisting = !empty($_POST['skipexisting']);
+
+$handle = @fopen((string) $file['tmp_name'], 'rb');
+if ($handle === false) {
+    header('Location: ../dashboard.php?m=uploadmarks&emsg=' . urlencode('Unable to read uploaded CSV file.'));
+    exit;
+}
+
+// Consume header row
+fgetcsv($handle, 1000, ',');
+
+$sn = 0;
+$updated = 0;
+$inserted = 0;
+$skipped = 0;
+$founderrors = 0;
+$unmodified = 0;
+$error = [];
+$errorrecord = [];
+
+$normalizeDate = static function (string $raw): string {
+    $raw = trim($raw);
+    if ($raw === '') {
+        return date('Y-m-d H:i:s');
+    }
+    // Expected dd/mm/yyyy HH:ii[:ss]
+    if (preg_match('#^(\d{2})/(\d{2})/(\d{4})(?:\s+(.*))?$#', $raw, $m)) {
+        $time = trim($m[4] ?? '00:00:00');
+        if (preg_match('/^\d{2}:\d{2}$/', $time)) {
+            $time .= ':00';
+        }
+        return "{$m[3]}-{$m[2]}-{$m[1]} {$time}";
+    }
+    $ts = strtotime($raw);
+    return $ts !== false ? date('Y-m-d H:i:s', $ts) : date('Y-m-d H:i:s');
+};
+
+while (($data = fgetcsv($handle, 1000, ',')) !== false) {
+    // Skip completely empty rows
+    if ($data === [null] || count(array_filter($data, static fn ($v) => trim((string) $v) !== '')) === 0) {
+        continue;
+    }
+
+    $firstCol = trim((string) ($data[0] ?? ''));
+    if (in_array(strtolower($firstCol), ['student matricule', 'studentmatricule', 'matricule', 'matnum'], true)) {
+        continue;
+    }
+
+    $sn++;
+    if ($sn === 1 && count($data) !== 10) {
+        $co = count($data);
+        fclose($handle);
+        header('Location: ../dashboard.php?m=uploadmarks&emsg=' . urlencode("CSV file being uploaded has invalid number of columns! ({$co} instead of 10)"));
         exit;
     }
 
-    //get the last batch number.
-    $sqllastbatch = 'select max(uploadbatchno) as lastbatchno from tbl_uploadmarks';
-    $resultbatch = mysqli_query($link, $sqllastbatch);
-    $rb = mysqli_fetch_object($resultbatch);
-    if (empty($rb->lastbatchno)) {
-        $batchno = date('Y-m-d') . '|1';
-    } else {
-        $lb = explode('|', $rb->lastbatchno);
-        $nextno = $lb[1] + 1;
-        $batchno = date('Y-m-d') . '|' . $nextno;
+    $rawMatnum = trim((string) ($data[0] ?? ''));
+    $rawCcode = trim((string) ($data[1] ?? ''));
+    $rawCoursetype = trim((string) ($data[2] ?? ''));
+    $rawCa = trim((string) ($data[3] ?? '0'));
+    $rawExam = trim((string) ($data[4] ?? '0'));
+    $rawExamcode = trim((string) ($data[5] ?? ''));
+    $rawAcadyear = trim((string) ($data[6] ?? ''));
+    $rawSemester = trim((string) ($data[7] ?? ''));
+    $rawCreated = $normalizeDate((string) ($data[8] ?? ''));
+    $rawModified = $normalizeDate((string) ($data[9] ?? ''));
+
+    if ($rawMatnum === '' || $rawCcode === '') {
+        $error[] = $data;
+        $errorrecord[] = $sn;
+        $founderrors++;
+        continue;
     }
 
-    $skipexisting = $_POST['skipexisting']; //don't modify existing
-    $handle = fopen($_FILES['marksheetcsv']['tmp_name'], 'r');
-    $headers = fgetcsv($handle, 1000, ',');
+    $matnum = $link->real_escape_string($rawMatnum);
+    $coursecode = $link->real_escape_string($rawCcode);
+    $coursetype = $link->real_escape_string($rawCoursetype);
+    $ca = $link->real_escape_string($rawCa);
+    $exam = $link->real_escape_string($rawExam);
+    $examcode = $link->real_escape_string($rawExamcode);
+    $acadyear = $link->real_escape_string($rawAcadyear);
+    $semester = $link->real_escape_string($rawSemester);
+    $datecreated = $link->real_escape_string($rawCreated);
+    $datemodified = $link->real_escape_string($rawModified);
+    $safeBatch = $link->real_escape_string($batchno);
 
-    $sn = 0;
-    $updated = 0;
-    $inserted = 0;
-    $skipped = 0;
-    $founderrors = 0;
-    $unmodified = 0;
-    while (($data = fgetcsv($handle, 1000, ',')) !== false) {
-        $matnum = $data[0];
-        if ($matnum == 'Student Matricule' || $matnum == 'student matricule' || $matnum == 'StudentMatricule') {
-            continue; //row 1 is the title row so skip
-        }
-        $sn++;
-        //if first record column count is not 10 then data file has issues.
-        if ($sn == 1 && count($data) != 10) {
-            $co = count($data);
-            header('location:../admin.home.php?m=uploadmarks&emsg=CSV file being upload has invalid number of columns!  (' . $co . ' instead of 10)');
-            exit;
-        }
-        $matnum = $data[0];
-        $ccode = $data[1];
-        $coursestate = $data[2];
-        $ca = $data[3];
-        $exam = $data[4];
-        $examcode = $data[5];
-        $acadyear = $data[6];
-        $semester = $data[7]; //4-20-2--20 12:35   20/04/2022 12:35
-        $datecreated = trim($data[8]); //echo $datecreated."<br>";
-        $datecreated = substr($datecreated, 6, 4) . '-' . substr($datecreated, 3, 2) . '-' . substr($datecreated, 0, 2) . ' ' . substr($datecreated, 11, 8);
-        $datemodified = trim($data[9]);
-        $datemodified =  substr($datemodified, 6, 4) . '-' . substr($datemodified, 3, 2) . '-' . substr($datemodified, 0, 2) . ' ' . substr($datemodified, 11, 8);
+    $sql = "INSERT INTO `tbl_uploadmarks` (`matnum`, `coursecode`, `coursetype`, `ca`, `exam`, `examcode`, `acadyear`, `semester`, `datecreated`, `datemodified`, `uploadbatchno`)
+            VALUES ('{$matnum}', '{$coursecode}', '{$coursetype}', '{$ca}', '{$exam}', '{$examcode}', '{$acadyear}', '{$semester}', '{$datecreated}', '{$datemodified}', '{$safeBatch}')";
 
-        if (empty($matnum) || empty($ccode)) {
-            $error[] = $data;
-            $errorrecord[] = $sn;
-            $founderrors++;
-        }
-        //record doesn't exist, insert and note
-        $matnum = mysqli_real_escape_string($link, $matnum);
-        $coursecode = mysqli_real_escape_string($link, $ccode);
-        $coursetype =  mysqli_real_escape_string($link, $coursestate);
-        $ca = mysqli_real_escape_string($link, $ca);
-        $exam =  mysqli_real_escape_string($link, $exam);
-        $examcode = mysqli_real_escape_string($link, $examcode);
-        $acadyear = mysqli_real_escape_string($link, $acadyear);
-        $semester =  mysqli_real_escape_string($link, $semester);
-        $datecreated = mysqli_real_escape_string($link, $datecreated);
-        $datemodified = mysqli_real_escape_string($link, $datemodified);
-
-        $sql = "INSERT INTO `tbl_uploadmarks`(`matnum`, `coursecode`, `coursetype`, `ca`, `exam`, `examcode`, `acadyear`, `semester`, `datecreated`, `datemodified`, uploadbatchno) 
-               VALUES ('$matnum','$coursecode','$coursetype','$ca','$exam','$examcode','$acadyear','$semester','$datecreated','$datemodified','$batchno')";
-        $resultinset = mysqli_query($link, $sql);
-        if (mysqli_affected_rows($link) == 1) {
+    $insertedRow = false;
+    try {
+        $resInsert = $link->query($sql);
+        if ($resInsert !== false && $link->affected_rows === 1) {
             $inserted++;
-        } elseif (empty($skipexisting)) {
-            //try to update instead
-            $sqlupdate = "UPDATE `tbl_uploadmarks` SET `coursetype`='$coursetype',`ca`='$ca',`exam`='$exam',`examcode`='$examcode',`datecreated`='$datecreated',`datemodified`='$datemodified' 
-                        WHERE matnum='$matnum' AND coursecode='$coursecode' AND acadyear='$acadyear' AND semester='$semester'";
-            $resultup = mysqli_query($link, $sqlupdate);
-            if (mysqli_affected_rows($link) == 1) {
-                //update batch number then
-                $sqlupdatebatch = "UPDATE `tbl_uploadmarks` SET updatebatchno='$batchno'
-                            WHERE matnum='$matnum' AND coursecode='$coursecode' AND acadyear='$acadyear' AND semester='$semester'";
-                $resultub = mysqli_query($link, $sqlupdatebatch);
-                $updated++;
+            $insertedRow = true;
+        }
+    } catch (mysqli_sql_exception $e) {
+        // Duplicate key (errno 1062) -> handle via skip or update below
+        if ($e->getCode() !== 1062) {
+            throw $e;
+        }
+    }
+
+    if (!$insertedRow) {
+        if ($skipexisting) {
+            $skipped++;
+        } else {
+            $sqlupdate = "UPDATE `tbl_uploadmarks`
+                          SET `coursetype` = '{$coursetype}',
+                              `ca` = '{$ca}',
+                              `exam` = '{$exam}',
+                              `examcode` = '{$examcode}',
+                              `datecreated` = '{$datecreated}',
+                              `datemodified` = '{$datemodified}'
+                          WHERE `matnum` = '{$matnum}'
+                            AND `coursecode` = '{$coursecode}'
+                            AND `acadyear` = '{$acadyear}'
+                            AND `semester` = '{$semester}'";
+            $resUp = @$link->query($sqlupdate);
+            if ($resUp !== false && $link->affected_rows >= 0) {
+                if ($link->affected_rows > 0) {
+                    @$link->query("UPDATE `tbl_uploadmarks`
+                                   SET `updatebatchno` = '{$safeBatch}'
+                                   WHERE `matnum` = '{$matnum}'
+                                     AND `coursecode` = '{$coursecode}'
+                                     AND `acadyear` = '{$acadyear}'
+                                     AND `semester` = '{$semester}'");
+                    $updated++;
+                } else {
+                    $unmodified++;
+                }
             } else {
                 $unmodified++;
             }
-        } else {
-            $skipped++;
         }
     }
-    fclose($handle);
 }
-$_SESSION['error'] = $error;
-$_SESSION['errorrecord'] = $errorrecord;
 
-$msg = "Inserted: $inserted  Updated: $updated  Unmodified: $unmodified Skipped: $skipped Found Errors: $founderrors";
-header("location:../admin.home.php?m=uploadmarks&msg=$msg");
+fclose($handle);
+
+if (!empty($errorrecord)) {
+    $_SESSION['error'] = $error;
+    $_SESSION['errorrecord'] = $errorrecord;
+}
+
+$msg = "Inserted: {$inserted}  Updated: {$updated}  Unmodified: {$unmodified}  Skipped: {$skipped}  Found Errors: {$founderrors}";
+header('Location: ../dashboard.php?m=uploadmarks&msg=' . urlencode($msg));
 exit;
