@@ -21,8 +21,6 @@ if (!isset($link) || !($link instanceof mysqli)) {
     }
 }
 
-$flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
-$flashMsg = isset($_GET['msg']) ? trim((string) $_GET['msg']) : '';
 $searchKeyword = isset($_POST['keyword']) ? trim((string) $_POST['keyword']) : '';
 
 $schools = [];
@@ -143,6 +141,53 @@ $formatDate = static function (?string $raw): string {
         $container.append($msg, $link);
     }
 
+    window.resetPassword = function (credentialid1, email1, fullnames1) {
+        $("#resultmsg").html('');
+        var cid = prompt("Reset student password to ", '123456');
+        if (cid === null) return;
+        $('#resetprogress').html('<div class="spinner-border spinner-border-sm" role="status"><span class="sr-only">Loading...</span></div> Please wait...');
+        $.ajax({
+            url: 'controller/ajax.resetstudentcredential.php',
+            data: {
+                credentialid: credentialid1,
+                password: cid,
+                email: email1,
+                fullnames: fullnames1
+            },
+            type: 'post',
+            success: function (data) {
+                $("#resultmsg").html(data);
+                $('#resetprogress').html('');
+            },
+            error: function () {
+                $("#resultmsg").html('<span class="text-danger">Request failed. Please try again.</span>');
+                $('#resetprogress').html('');
+            }
+        });
+    };
+
+    window.resendActivationEmail = function (credentialid1, email1, fullnames1) {
+        $("#resultmsg").html('');
+        $('#activationprogress').html('<div class="spinner-border spinner-border-sm" role="status">&nbsp;<span class="sr-only">Loading...</span></div> Please Wait...');
+        $.ajax({
+            url: 'controller/ajax.resentactivationemail.php',
+            data: {
+                credentialid: credentialid1,
+                email: email1,
+                fullnames: fullnames1
+            },
+            type: 'post',
+            success: function (data) {
+                $("#resultmsg").html(data);
+                $('#activationprogress').html('');
+            },
+            error: function () {
+                $("#resultmsg").html('<span class="text-danger">Request failed. Please try again.</span>');
+                $('#activationprogress').html('');
+            }
+        });
+    };
+
     function RefreshDepartment(schoolcode) {
         var val = schoolcode.value;
         $.ajax({
@@ -176,6 +221,22 @@ $formatDate = static function (?string $raw): string {
         $(document).on('click', '.btn-delete-student', function () {
             deleteStudent($(this).data('studentid'), String($(this).data('fullname') || ''));
         });
+
+        $(document).on('click', '.btn-reset-password', function () {
+            window.resetPassword(
+                $(this).data('credentialid'),
+                String($(this).data('email') || ''),
+                String($(this).data('fullnames') || '')
+            );
+        });
+
+        $(document).on('click', '.btn-resend-activation', function () {
+            window.resendActivationEmail(
+                $(this).data('credentialid'),
+                String($(this).data('email') || ''),
+                String($(this).data('fullnames') || '')
+            );
+        });
     });
 </script>
 
@@ -185,15 +246,6 @@ $formatDate = static function (?string $raw): string {
         <h4 class="card-title mb-0">Filter School / Department / Programme</h4>
     </div>
     <div class="card-body">
-        <?php if ($flashErr !== ''): ?>
-            <div class="alert alert-danger mb-3" role="alert">
-                <strong><?= $e($flashErr) ?></strong>
-            </div>
-        <?php elseif ($flashMsg !== ''): ?>
-            <div class="alert alert-info mb-3" role="alert">
-                <strong><?= $e($flashMsg) ?></strong>
-            </div>
-        <?php endif; ?>
 
         <form id="form1" name="form1" method="post" action="controller/action_newstudents.php">
             <div class="form-row align-items-end">
@@ -361,9 +413,7 @@ $formatDate = static function (?string $raw): string {
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
-            <form action="#" method="post">
-                <div class="modal-body" id="viewStudentContent"></div>
-            </form>
+            <div class="modal-body" id="viewStudentContent"></div>
         </div>
     </div>
 </div>

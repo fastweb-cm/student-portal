@@ -1,362 +1,287 @@
 <?php
 
-//changing email of student and resend an aconfirmation message
+declare(strict_types=1);
+
+require_once __DIR__ . '/../bootstrap.php';
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-if (!($_SESSION['aid'] > 0)) {
-    header('location:../index.php?emsg=login required');
+
+if (!(((int) ($_SESSION['aid'] ?? 0)) > 0)) {
+    header('Location: ../index.php?emsg=' . urlencode('login required'));
     exit;
 }
-include('../model/rcs_config.php');
-if ($_POST) {
-    $credentialid = (int)$_POST['credentialid'];
-    $email = mysqli_real_escape_string($link, $_POST['email']);
-    $tel = mysqli_real_escape_string($link, $_POST['tel']);
 
+if (!isset($link) || !($link instanceof mysqli)) {
+    if (file_exists(__DIR__ . '/../config/rcs_config.php')) {
+        include_once __DIR__ . '/../config/rcs_config.php';
+    } elseif (file_exists(__DIR__ . '/../model/rcs_config.php')) {
+        include_once __DIR__ . '/../model/rcs_config.php';
+    }
+}
 
-    //echo $credentialid . $password; Also
-    $sqlupdate = "update tbl_studentcredentials set email='$email', tel='$tel' where credentialid='$credentialid'";
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: ../dashboard.php?m=students');
+    exit;
+}
 
-    $resultu = mysqli_query($link, $sqlupdate);
+if (!isset($link) || !($link instanceof mysqli)) {
+    header('Location: ../dashboard.php?m=students&emsg=' . urlencode('Database connection unavailable.'));
+    exit;
+}
 
-    //if status is still empty or signup, don't sent any email to student because they have not yet started the process
-    $sqlgetstatus = "select status from tbl_studentcredential where credentialid=$credentialid";
-    $resultst = mysqli_query($link, $resultst);
-    $rst = mysqli_fetch_object($resultst);
-    if ($rst->status == 'signup' || empty($rst->status)) {
-        header('location:../dashboard.php?m=students&msg=Update was successful!');
-        exit;
+use App\Mail\MailerService;
+
+$credentialid = (int) ($_POST['credentialid'] ?? 0);
+$rawEmail = trim((string) ($_POST['email'] ?? ''));
+$rawTel = trim((string) ($_POST['tel'] ?? ''));
+
+if ($credentialid <= 0 || $rawEmail === '') {
+    header('Location: ../dashboard.php?m=students&emsg=' . urlencode('Invalid credential ID or email address.'));
+    exit;
+}
+
+$email = $link->real_escape_string($rawEmail);
+$tel = $link->real_escape_string($rawTel);
+
+$sqlupdate = "UPDATE `tbl_studentcredentials`
+              SET `email` = '{$email}', `tel` = '{$tel}'
+              WHERE `credentialid` = {$credentialid}";
+$resultu = @$link->query($sqlupdate);
+$affectedAfterUpdate = ($resultu !== false) ? $link->affected_rows : 0;
+
+// If status is still empty or signup, don't send any email because activation hasn't started
+$currentStatus = '';
+$sqlgetstatus = "SELECT `status` FROM `tbl_studentcredentials` WHERE `credentialid` = {$credentialid} LIMIT 1";
+$resultst = @$link->query($sqlgetstatus);
+if ($resultst instanceof mysqli_result) {
+    $rst = $resultst->fetch_object();
+    $resultst->free();
+    if ($rst) {
+        $currentStatus = trim((string) ($rst->status ?? ''));
+    }
+}
+
+if ($currentStatus === 'signup' || $currentStatus === '') {
+    header('Location: ../dashboard.php?m=students&msg=' . urlencode('Update was successful!'));
+    exit;
+}
+
+// If there was a change, set status to activate and notify student via MailerService
+if ($affectedAfterUpdate > 0) {
+    $updatestatus = "UPDATE `tbl_studentcredentials` SET `status` = 'activate' WHERE `credentialid` = {$credentialid}";
+    @$link->query($updatestatus);
+
+    $fmatnum = '';
+    $factivationcode = '';
+    $fullnames = '';
+
+    $sqlstud = "SELECT a.matnum, a.email, a.activationcode, b.fullnames
+                FROM `tbl_studentcredentials` a
+                LEFT JOIN `tbl_uploadstudents` b ON a.matnum = b.matriculationno
+                WHERE a.credentialid = {$credentialid}
+                LIMIT 1";
+    $resultstud = @$link->query($sqlstud);
+    if ($resultstud instanceof mysqli_result) {
+        $rstud = $resultstud->fetch_object();
+        $resultstud->free();
+        if ($rstud) {
+            $fmatnum = (string) ($rstud->matnum ?? '');
+            $factivationcode = (string) ($rstud->activationcode ?? '');
+            $fullnames = (string) ($rstud->fullnames ?? '');
+        }
+
+        if ($factivationcode === '') {
+            $factivationcode = bin2hex(random_bytes(16));
+            $safeCode = $link->real_escape_string($factivationcode);
+            @$link->query(
+                "UPDATE `tbl_studentcredentials`
+                SET `activationcode` = '{$safeCode}'
+                WHERE `credentialid` = {$credentialid}"
+            );
+        }
     }
 
-    //if there was a change, send an email to student to notify
-    if (mysqli_affected_rows($link) > 0) {
-        //set status of activate so that user must visit email and confirm
-        $updatestatus = "update tbl_studentcredentials set status='activate' where credentialid='$credentialid'";
-        $resultup = mysqli_query($link, $updatestatus);
+    $mailer = new MailerService();
+    $appUrl = $mailer->getAppUrl();
+    $verifyUrl = $appUrl
+        . '/controller/student.verifyaccount.php?m=' . urlencode($fmatnum)
+        . '&code=' . urlencode($factivationcode)
+        . '&email=' . urlencode($rawEmail);
 
-        $sqlstud = "select a.matnum, a.email, a.activationcode, b.fullnames from tbl_studentcredentials a, tbl_uploadstudents b where  (a.matnum=b.matriculationno) AND (a.credentialid=$credentialid)";
+    $safeFullnames = htmlspecialchars($fullnames !== '' ? $fullnames : $fmatnum, ENT_QUOTES, 'UTF-8');
+    $safeEmail = htmlspecialchars($rawEmail, ENT_QUOTES, 'UTF-8');
+    $safeMatnum = htmlspecialchars($fmatnum, ENT_QUOTES, 'UTF-8');
+    $safeVerifyUrl = htmlspecialchars($verifyUrl, ENT_QUOTES, 'UTF-8');
+    $safeAppUrl = htmlspecialchars($appUrl, ENT_QUOTES, 'UTF-8');
+    $yearNow = date('Y');
 
-        $resultstud = mysqli_query($link, $sqlstud);
-        $rstud = mysqli_fetch_object($resultstud);
-        $fmatnum = $rstud->matnum;
-        $femail = $rstud->email;
-        $factivationcode = $rstud->activationcode;
-        $fullnames = $rstud->fullnames;
+    $subject = 'Account Activation | HIBMAT Online Result Platform';
 
-        $_emailTo = $email;
-        $_emailToName = $fullnames;
-        $_subject = 'Account Activation |HUIB Online Result Platform';
-
-        //start of construction of email message
-        $msg = '';
-
-        $matnum = $fmatnum;
-        $code = $factivationcode;
-
-        $msg = '';
-
-        $msg .= '
+    $htmlBody = <<<HTML
 <!DOCTYPE html>
-<html>
-
+<html lang="en">
 <head>
-
     <meta charset="utf-8">
     <meta http-equiv="x-ua-compatible" content="ie=edge">
     <title>Email Confirmation</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style type="text/css">
-        /**
-   * Google webfonts. Recommended to include the .woff version for cross-client compatibility.
-   */
-        @media screen {
-            @font-face {
-                font-family: \'Source Sans Pro\';
-                font-style: normal;
-                font-weight: 400;
-                src: local(\'Source Sans Pro Regular\'), local(\'SourceSansPro-Regular\'), url(https://fonts.gstatic.com/s/sourcesanspro/v10/ODelI1aHBYDBqgeIAH2zlBM0YzuT7MdOe03otPbuUS0.woff) format(\'woff\');
-            }
-
-            @font-face {
-                font-family: \'Source Sans Pro\';
-                font-style: normal;
-                font-weight: 700;
-                src: local(\'Source Sans Pro Bold\'), local(\'SourceSansPro-Bold\'), url(https://fonts.gstatic.com/s/sourcesanspro/v10/toadOcfmlt9b38dHJxOBGFkQc6VGVFSmCnC_l7QZG60.woff) format(\'woff\');
-            }
-        }
-
-        /**
-   * Avoid browser level font resizing.
-   * 1. Windows Mobile
-   * 2. iOS / OSX
-   */
-        body,
-        table,
-        td,
-        a {
+        body, table, td, a {
             -ms-text-size-adjust: 100%;
-            /* 1 */
             -webkit-text-size-adjust: 100%;
-            /* 2 */
         }
-
-        /**
-   * Remove extra space added to tables and cells in Outlook.
-   */
-        table,
-        td {
+        table, td {
             mso-table-rspace: 0pt;
             mso-table-lspace: 0pt;
         }
-
-        /**
-   * Better fluid images in Internet Explorer.
-   */
         img {
             -ms-interpolation-mode: bicubic;
-        }
-
-        /**
-   * Remove blue links for iOS devices.
-   */
-        a[x-apple-data-detectors] {
-            font-family: inherit !important;
-            font-size: inherit !important;
-            font-weight: inherit !important;
-            line-height: inherit !important;
-            color: inherit !important;
-            text-decoration: none !important;
-        }
-
-        /**
-   * Fix centering issues in Android 4.4.
-   */
-        div[style*="margin: 16px 0;"] {
-            margin: 0 !important;
-        }
-
-        body {
-            width: 100% !important;
-            height: 100% !important;
-            padding: 0 !important;
-            margin: 0 !important;
-        }
-
-        /**
-   * Collapse table borders to avoid space between cells.
-   */
-        table {
-            border-collapse: collapse !important;
-        }
-
-        a {
-            color: #1a82e2;
-        }
-
-        img {
             height: auto;
             line-height: 100%;
             text-decoration: none;
             border: 0;
             outline: none;
         }
+        body {
+            width: 100% !important;
+            height: 100% !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background-color: #e9ecef;
+            font-family: 'Source Sans Pro', Helvetica, Arial, sans-serif;
+        }
+        table {
+            border-collapse: collapse !important;
+        }
+        a {
+            color: #1a82e2;
+        }
     </style>
-
-</head>';
-
-        $msg .= '
-
+</head>
 <body style="background-color: #e9ecef;">
-    <!-- start preheader -->
-    <div class="preheader" style="display: none; max-width: 0; max-height: 0; overflow: hidden; font-size: 1px; line-height: 1px; color: #fff; opacity: 0;">
-        Verifying your Email ownership
+    <div style="display: none; max-width: 0; max-height: 0; overflow: hidden; font-size: 1px; line-height: 1px; color: #fff; opacity: 0;">
+        Verifying your email ownership
     </div>
-    <!-- end preheader -->
-
-    <!-- start body -->
     <table border="0" cellpadding="0" cellspacing="0" width="100%">
-
-        <!-- start logo -->
         <tr>
             <td align="center" bgcolor="#e9ecef">
-                <!--[if (gte mso 9)|(IE)]>
-        <table align="center" border="0" cellpadding="0" cellspacing="0" width="600">
-        <tr>
-        <td align="center" valign="top" width="600">
-        <![endif]-->
                 <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px;">
                     <tr>
-                        <td align="center" valign="top" style="padding: 36px 24px;">
-                            <a href="https://myresult.biakahc.org" target="_blank" style="display: inline-block;">
-                                <img src="https://myresult.biakahc.org/huib-logo.jpeg" alt="HUIb" border="0" width="60" style="display: block; width: 60px; max-width: 60px; min-width: 60px;">
+                        <td align="center" valign="top" style="padding: 32px 24px 16px;">
+                            <a href="{$safeAppUrl}" target="_blank" style="display: inline-block; text-decoration: none; font-size: 20px; font-weight: 700; color: #0d47a1;">
+                                HIBMAT Results Portal
                             </a>
                         </td>
                     </tr>
                 </table>
-                <!--[if (gte mso 9)|(IE)]>
-        </td>
-        </tr>
-        </table>
-        <![endif]-->
             </td>
         </tr>
-        <!-- end logo -->
-
-        <!-- start hero -->
         <tr>
             <td align="center" bgcolor="#e9ecef">
-                <!--[if (gte mso 9)|(IE)]>
-        <table align="center" border="0" cellpadding="0" cellspacing="0" width="600">
-        <tr>
-        <td align="center" valign="top" width="600">
-        <![endif]-->
                 <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px;">
                     <tr>
-                        <td align="left" bgcolor="#ffffff" style="padding: 36px 24px 0; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; border-top: 3px solid #d4dadf;">
-                            <h1 style="margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -1px; line-height: 48px;">Email Verification</h1>
+                        <td align="left" bgcolor="#ffffff" style="padding: 32px 24px 0; border-top: 3px solid #d4dadf;">
+                            <h1 style="margin: 0; font-size: 28px; font-weight: 700; line-height: 1.3;">Email Verification</h1>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td align="left" bgcolor="#ffffff" style="padding: 20px 24px; font-size: 16px; line-height: 24px;">
+                            <p style="margin: 0;">
+                                Dear <strong>{$safeFullnames}</strong>, the email associated with your account on the
+                                <strong>HIBMAT Student Results Management Platform</strong> has been updated by the System Admin to
+                                <strong>{$safeEmail}</strong>. Because of this change, please verify your account for matricule
+                                <strong>[{$safeMatnum}]</strong> by clicking the button below.
+                            </p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td align="center" bgcolor="#ffffff" style="padding: 12px 24px;">
+                            <a href="{$safeVerifyUrl}" target="_blank" style="display: inline-block; padding: 14px 32px; font-size: 16px; color: #ffffff; background-color: #1a82e2; text-decoration: none; border-radius: 6px; font-weight: 700;">
+                                Verify Account
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td align="left" bgcolor="#ffffff" style="padding: 20px 24px; font-size: 14px; line-height: 22px; color: #4b5563;">
+                            <p style="margin: 0 0 8px;">If the button does not work, copy and paste this link into your browser:</p>
+                            <p style="margin: 0; word-break: break-all;">
+                                <a href="{$safeVerifyUrl}" target="_blank">{$safeVerifyUrl}</a>
+                            </p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td align="left" bgcolor="#ffffff" style="padding: 16px 24px 28px; font-size: 15px; line-height: 22px; border-bottom: 3px solid #d4dadf;">
+                            <p style="margin: 0;"><strong>HIBMAT Academic Registry</strong></p>
                         </td>
                     </tr>
                 </table>
-                <!--[if (gte mso 9)|(IE)]>
-        </td>
-        </tr>
-        </table>
-        <![endif]-->
             </td>
         </tr>
-        <!-- end hero -->
-
-        <!-- start copy block -->
-        <tr>
-            <td align="center" bgcolor="#e9ecef">
-                <!--[if (gte mso 9)|(IE)]>
-        <table align="center" border="0" cellpadding="0" cellspacing="0" width="600">
-        <tr>
-        <td align="center" valign="top" width="600">
-        <![endif]-->
-                <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px;">
-
-                    <!-- start copy -->
-                    <tr>
-                        <td align="left" bgcolor="#ffffff" style="padding: 24px; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px;">
-                            <p style="margin: 0;">Dear <b>' . $fullnames . '</b>. The email associated to your account on the <b>HUIb Student\'s results Management Platform</b> as been changed by the System Admin to <b>' . $email . '</b>. Due to this change your account will need verification. Please to verify your account for the matricule number <b>[' . $matnum . ']</b>, click the [Verify Account] button below.
-                                If you did not initiate the request, contact us at myresult@biakahc.org for your complaint.</p>
-                        </td>
-                    </tr>
-                    <!-- end copy -->
-
-                    <!-- start button -->
-                    <tr>
-                        <td align="left" bgcolor="#ffffff">
-                            <table border="0" cellpadding="0" cellspacing="0" width="100%">
-                                <tr>
-                                    <td align="center" bgcolor="#ffffff" style="padding: 12px;">
-                                        <table border="0" cellpadding="0" cellspacing="0">
-                                            <tr>
-                                                <td align="center" bgcolor="#1a82e2" style="border-radius: 6px;">
-                                                    <a href="https://myresult.biakahc.org/controller/student.verifyaccount.php?m=' . $matnum . '&code=' . $code . '&email=' . $email . '" target="_blank" style="display: inline-block; padding: 16px 36px; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; font-size: 16px; color: #ffffff; text-decoration: none; border-radius: 6px;">Verify Account</a>
-                                                </td>
-                                            </tr>
-                                        </table>
-                                    </td>
-                                </tr>
-                            </table>
-                        </td>
-                    </tr>
-                    <!-- end button -->
-
-                    <!-- start copy -->
-                    <tr>
-                        <td align="left" bgcolor="#ffffff" style="padding: 24px; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px;">
-                            <p style="margin: 0;">If that does not work, copy and paste the following link in your browser:</p>
-                            <p style="margin: 0;"><a href="https://myresult.biakahc.org/controller/student.verifyaccount.php?m=' . $matnum . '&code=' . $code . '&email=' . $email . '" target="_blank">https://myresult.biakahc.org/controller/student.verifyaccount.php?m=' . $matnum . '&code=' . $code . '&email=' . $email . '</a></p>
-                        </td>
-                    </tr>
-                    <!-- end copy -->
-
-                    <!-- start copy -->
-                    <tr>
-                        <td align="left" bgcolor="#ffffff" style="padding: 24px; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px; border-bottom: 3px solid #d4dadf">
-                            <p style="margin: 0;"><b>Cheers</b></p>
-                        </td>
-                    </tr>
-                    <!-- end copy -->
-
-                </table>
-                <!--[if (gte mso 9)|(IE)]>
-        </td>
-        </tr>
-        </table>
-        <![endif]-->
-            </td>
-        </tr>
-        <!-- end copy block -->
-
-        <!-- start footer -->
         <tr>
             <td align="center" bgcolor="#e9ecef" style="padding: 24px;">
-                <!--[if (gte mso 9)|(IE)]>
-        <table align="center" border="0" cellpadding="0" cellspacing="0" width="600">
-        <tr>
-        <td align="center" valign="top" width="600">
-        <![endif]-->
                 <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px;">
-
-                    <!-- start permission -->
                     <tr>
-                        <td align="center" bgcolor="#e9ecef" style="padding: 12px 24px; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; font-size: 14px; line-height: 20px; color: #666;">
-                            <p style="margin: 0;">You received this email because the System Admin changed your Email associated to the HUIb Student\'s Results Platform (https://myresult.biakahc.org).
-                                If you didn\'t make this request you can safely delete this email.</p>
+                        <td align="center" style="padding: 6px 12px; font-size: 13px; line-height: 20px; color: #666;">
+                            <p style="margin: 0;">
+                                You received this email because the System Admin updated the email on your HIBMAT Student Results Portal account ({$safeAppUrl}). If you did not request this, contact the administrator.
+                            </p>
                         </td>
                     </tr>
-                    <!-- end permission -->
-
-                    <!-- start unsubscribe -->
                     <tr>
-                        <td align="center" bgcolor="#e9ecef" style="padding: 12px 24px; font-family: \'Source Sans Pro\', Helvetica, Arial, sans-serif; font-size: 14px; line-height: 20px; color: #666;">
-
-                            <p style="margin: 0;"><b>Biaka University Instute of Buea, S.W. Region Buea - Cameroon.</b></p>
+                        <td align="center" style="padding: 6px 12px; font-size: 13px; line-height: 20px; color: #666;">
+                            <p style="margin: 0;"><strong>HIBMAT, Buea — South West Region, Cameroon &copy; {$yearNow}</strong></p>
                         </td>
                     </tr>
-                    <!-- end unsubscribe -->
-
                 </table>
-                <!--[if (gte mso 9)|(IE)]>
-        </td>
-        </tr>
-        </table>
-        <![endif]-->
             </td>
         </tr>
-        <!-- end footer -->
-
     </table>
-    <!-- end body -->
 </body>
 </html>
-<center><b>
-        HUIb &nbsp;' . date('Y') . '</b>
-</center>';
+HTML;
 
-        //end of construction of email message
+    $altBody = "Dear {$safeFullnames},\n\n"
+        . "Your HIBMAT Student Results Portal email has been updated to {$rawEmail} for matricule [{$fmatnum}].\n"
+        . "Verify your account here:\n{$verifyUrl}\n";
 
-        $_htmlmessage = $msg;
+    $mailResult = $mailer->send(
+        $rawEmail,
+        $fullnames !== '' ? $fullnames : $fmatnum,
+        $subject,
+        $htmlBody,
+        $altBody
+    );
 
-        include('../../tools/PHPMailer/sendthis.php');
-        //include("../tools/PHPMailer/sendthis.php");
-
-        if ($successmsg == 'success') {
-            $mailsent = ' Email was Successfully sent to student';
-            header('location:../dashboard.php?m=students&msg=' . $mailsent);
-            exit;
-        } else {
-            $mailsent = ' Email could not be sent to student due to technical issues';
-            header('location:../dashboard.php?m=students&emsg=' . $mailsent);
-            exit;
+    if (file_exists(__DIR__ . '/../model/db.logs.php')) {
+        include_once __DIR__ . '/../model/db.logs.php';
+        if (class_exists('logs')) {
+            $logs = new logs();
+            $logs->category = 'Student Credentials';
+            $logs->datetime = date('Y-m-d H:i:s');
+            $logs->userid = (int) $_SESSION['aid'];
+            $logs->description = $mailResult['ok']
+                ? "Updated credential #{$credentialid} ({$fmatnum}) email to {$rawEmail}; verification email sent"
+                : "Updated credential #{$credentialid} ({$fmatnum}) email to {$rawEmail}; email failed";
+            $logs->insert();
         }
-    } else {
-        header('location:../dashboard.php?m=students&msg=No change was made');
+    }
+
+    if (!empty($mailResult['ok'])) {
+        header('Location: ../dashboard.php?m=students&msg=' . urlencode('Email was successfully sent to student'));
         exit;
     }
+
+    $errDetail = trim((string) ($mailResult['error'] ?? ''));
+    $failMsg = 'Email could not be sent to student due to technical issues';
+    if ($errDetail !== '') {
+        $failMsg .= ': ' . $errDetail;
+    }
+
+    header('Location: ../dashboard.php?m=students&emsg=' . urlencode($failMsg));
+    exit;
 }
+
+header('Location: ../dashboard.php?m=students&msg=' . urlencode('No change was made'));
+exit;

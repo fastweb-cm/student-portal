@@ -102,9 +102,6 @@ $eMatnum = htmlspecialchars($matnum, ENT_QUOTES, 'UTF-8');
 $eStatus = htmlspecialchars($status !== '' ? $status : 'Not Registered', ENT_QUOTES, 'UTF-8');
 $eEmail = htmlspecialchars($email, ENT_QUOTES, 'UTF-8');
 $eTel = htmlspecialchars($tel, ENT_QUOTES, 'UTF-8');
-
-$jsEmail = json_encode($email, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
-$jsFullnames = json_encode($fullnames, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
 ?>
 <style>
     .bold {
@@ -158,8 +155,10 @@ $jsFullnames = json_encode($fullnames, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_Q
             <td class="bold"></td>
             <td>
                 <button type="button"
-                        onclick="resendActivationEmail(<?php echo $credentialId; ?>, <?php echo $jsEmail; ?>, <?php echo $jsFullnames; ?>);"
-                        class="btn btn-warning">
+                        class="btn btn-warning btn-resend-activation"
+                        data-credentialid="<?php echo $credentialId; ?>"
+                        data-email="<?php echo $eEmail; ?>"
+                        data-fullnames="<?php echo $eFullnames; ?>">
                     Resend Activation Email
                 </button>
                 <span id="activationprogress" style="color:green; font-weight:bold;"></span>
@@ -171,8 +170,10 @@ $jsFullnames = json_encode($fullnames, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_Q
             <td class="bold"></td>
             <td>
                 <button type="button"
-                        onclick="resetPassword(<?php echo $credentialId; ?>, <?php echo $jsEmail; ?>, <?php echo $jsFullnames; ?>);"
-                        class="btn btn-danger">
+                        class="btn btn-danger btn-reset-password"
+                        data-credentialid="<?php echo $credentialId; ?>"
+                        data-email="<?php echo $eEmail; ?>"
+                        data-fullnames="<?php echo $eFullnames; ?>">
                     Reset Password
                 </button>
                 <span id="resetprogress" style="color:green; font-weight:bold;"></span>
@@ -181,44 +182,3 @@ $jsFullnames = json_encode($fullnames, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_Q
         <?php endif; ?>
     </table>
 </form>
-
-<script>
-    function resetPassword(credentialid1, email1, fullnames1) {
-        $("#resultmsg").html('');
-        var cid = prompt("Reset student password to ", '123456');
-        if (cid === null) return;
-        $('#resetprogress').html('<div class="spinner-border spinner-border-sm" role="status"><span class="sr-only">Loading...</span></div> Please wait...');
-        $.ajax({
-            url: 'controller/ajax.resetstudentcredential.php',
-            data: {
-                credentialid: credentialid1,
-                password: cid,
-                email: email1,
-                fullnames: fullnames1
-            },
-            type: 'post',
-            success: function(data) {
-                $("#resultmsg").html(data);
-                $('#resetprogress').html('');
-            }
-        });
-    }
-
-    function resendActivationEmail(credentialid1, email1, fullnames1) {
-        $("#resultmsg").html('');
-        $('#activationprogress').html('<div class="spinner-border spinner-border-sm" role="status">&nbsp;<span class="sr-only">Loading...</span></div> Please Wait...');
-        $.ajax({
-            url: 'controller/ajax.resentactivationemail.php',
-            data: {
-                credentialid: credentialid1,
-                email: email1,
-                fullnames: fullnames1
-            },
-            type: 'post',
-            success: function(data) {
-                $("#resultmsg").html(data);
-                $('#activationprogress').html('');
-            }
-        });
-    }
-</script>
