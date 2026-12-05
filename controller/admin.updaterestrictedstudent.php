@@ -1,83 +1,102 @@
 <?php
 
+declare(strict_types=1);
+
+require_once __DIR__ . '/../bootstrap.php';
+
+if (!isset($link) || !($link instanceof mysqli)) {
+    if (file_exists(__DIR__ . '/../config/rcs_config.php')) {
+        include_once __DIR__ . '/../config/rcs_config.php';
+    } elseif (file_exists(__DIR__ . '/../model/rcs_config.php')) {
+        include_once __DIR__ . '/../model/rcs_config.php';
+    }
+}
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-if (empty($_SESSION['aid'])) {
-    header('location:../index.php?msg=Session Expired, or Permission denied');
+
+if (!(((int) ($_SESSION['aid'] ?? 0)) > 0)) {
+    header('Location: ../index.php?emsg=' . urlencode('login required'));
     exit;
 }
-include('../model/rcs_config.php');
-unset($_SESSION['error']);
-unset($_SESSION['errorrecord']);
 
-if (isset($_POST['btnUploadStudentCredential'])) {
-    if ($_FILES['studentscredentialscsv']['type'] != 'text/csv') {
-        header('location:../dashboard.php?m=credentials&emsg=File type must be .CSV');
-        exit;
-    }
-    $skipexisting = $_POST['skipexisting']; //don't modify existing
-
-    $handle = fopen($_FILES['studentscredentialscsv']['tmp_name'], 'r');
-
-    $headers = fgetcsv($handle, 1000, ',');
-
-    $sn = 0;
-    $updated = 0;
-    $inserted = 0;
-    $skipped = 0;
-    $founderrors = 0;
-    $unmodified = 0;
-    while (($data = fgetcsv($handle, 1000, ',')) !== false) {
-        $credentialid = $data[0];
-        if ($credentialid == 'sn' || $credentialid == 'SN') {
-            continue;
-        }
-        $sn++;
-
-        //if first record column count is not 10 then data file has issues.
-        if ($sn == 1 && count($data) != 4) {
-            $co = count($data);
-            header('location:../dashboard.php?m=credentials&emsg=CSV file being upload has invalid number of columns! (' . $co . ' instead of 4)');
-            exit;
-        }
-        $matnum = $data[1];
-        $email = $data[2];
-        $credentialid = $data[3];
-
-        if (empty($matnum) || empty($email)) {
-            $error[] = $data;
-            $errorrecord[] = $sn;
-            $founderrors++;
-        }
-        $matnum = mysqli_real_escape_string($link, $matnum);
-        $email = mysqli_real_escape_string($link, $email);
-        $tel = mysqli_real_escape_string($link, $tel);
-
-        //insert student
-        $sqlinsert = "INSERT INTO `tbl_studentcredentials`( `matnum`, `email`, `tel`) VALUES ('$matnum','$email','$tel')";
-
-        $resultin = mysqli_query($link, $sqlinsert);
-        if (mysqli_affected_rows($link) == 1) {
-            $inserted++;
-        } elseif (empty($skipexisting)) {
-            //try updating instead
-            $sqlupdate = "UPDATE `tbl_studentcredentials` SET `email`='$email',`tel`='$tel' WHERE `matnum`='$matnum'";
-            $resultup = mysqli_query($link, $sqlupdate);
-            if (mysqli_affected_rows($link) == 1) {
-                $updated++;
-            } else {
-                $unmodified++;
-            }
-        } else {
-            $skipped++;
-        }
-    }
-    fclose($handle);
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: ../dashboard.php?m=restricted');
+    exit;
 }
-$_SESSION['error'] = $error;
-$_SESSION['errorrecord'] = $errorrecord;
 
-$msg = "Inserted: $inserted  Updated: $updated   Unmodified: $unmodified Skipped: $skipped Found Errors: $founderrors";
-header("location:../dashboard.php?m=credentials&msg=$msg");
+if (!isset($link) || !($link instanceof mysqli)) {
+    header('Location: ../dashboard.php?m=restricted&emsg=' . urlencode('Database connection unavailable.'));
+    exit;
+}
+
+$rsid = (int) ($_POST['rsid'] ?? $_POST['id'] ?? 0);
+$reason = trim((string) ($_POST['reason'] ?? ''));
+$status = trim((string) ($_POST['status'] ?? ''));
+
+if ($rsid <= 0) {
+    header('Location: ../dashboard.php?m=restricted&emsg=' . urlencode('Invalid restriction record ID.'));
+    exit;
+}
+
+if ($reason === '') {
+    header('Location: ../dashboard.php?m=restricted&emsg=' . urlencode('Please enter a restriction reason.'));
+    exit;
+}
+
+$status = trim((string) ($_POST['status'] ?? ''));
+
+if ($status === '') {
+    $status = $currentStatus !== '' ? $currentStatus : 'restricted';
+}
+
+$matnum = '';
+$stmtLookup = $link->prepare('SELECT matnum FROM tbl_restrictedstudents WHERE rsid = ? LIMIT 1');
+if ($stmtLookup) {
+    $stmtLookup->bind_param('i', $rsid);
+    $stmtLookup->execute();
+    $colMatnum = null;
+    $stmtLookup->bind_result($colMatnum);
+    if ($stmtLookup->fetch() === true) {
+        $matnum = trim((string) ($colMatnum ?? ''));
+    }
+    $stmtLookup->close();
+}
+
+$now = date('Y-m-d H:i:s');
+$updated = false;
+
+$stmtUpdate = $link->prepare(
+    'UPDATE tbl_restrictedstudents
+     SET reason = ?, status = ?, datemodified = ?
+     WHERE rsid = ?
+     LIMIT 1'
+);
+
+if ($stmtUpdate) {
+    $stmtUpdate->bind_param('sssi', $reason, $status, $now, $rsid);
+    $updated = $stmtUpdate->execute();
+    $stmtUpdate->close();
+}
+
+if (!$updated) {
+    header('Location: ../dashboard.php?m=restricted&emsg=' . urlencode('Failed to update student restriction record.'));
+    exit;
+}
+
+if (file_exists(__DIR__ . '/../model/db.logs.php')) {
+    include_once __DIR__ . '/../model/db.logs.php';
+    if (class_exists('logs')) {
+        $logs = new logs();
+        $logs->category = 'Restricted Students';
+        $logs->datetime = $now;
+        $logs->userid = (int) $_SESSION['aid'];
+        $targetLabel = $matnum !== '' ? $matnum : "rsid #{$rsid}";
+        $logs->description = "Updated restriction for {$targetLabel} (status: {$status}, reason: {$reason})";
+        $logs->insert();
+    }
+}
+
+header('Location: ../dashboard.php?m=restricted&msg=' . urlencode('Restriction record updated successfully!'));
 exit;
