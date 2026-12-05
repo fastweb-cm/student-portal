@@ -47,7 +47,40 @@ $row = null;
 if ($stmt) {
     $stmt->bind_param('i', $studentId);
     $stmt->execute();
-    $row = $stmt->get_result()?->fetch_assoc() ?: null;
+
+    $colCredentialId = null;
+    $colMatnum = null;
+    $colEmail = null;
+    $colTel = null;
+    $colActivationCode = null;
+    $colStatus = null;
+    $colFullnames = null;
+    $colStudentId = null;
+
+    $stmt->bind_result(
+        $colCredentialId,
+        $colMatnum,
+        $colEmail,
+        $colTel,
+        $colActivationCode,
+        $colStatus,
+        $colFullnames,
+        $colStudentId
+    );
+
+    if ($stmt->fetch() === true) {
+        $row = [
+            'credentialid' => $colCredentialId,
+            'matnum' => $colMatnum,
+            'email' => $colEmail,
+            'tel' => $colTel,
+            'activationcode' => $colActivationCode,
+            'status' => $colStatus,
+            'fullnames' => $colFullnames,
+            'studentid' => $colStudentId,
+        ];
+    }
+
     $stmt->close();
 }
 
