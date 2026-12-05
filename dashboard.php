@@ -24,7 +24,8 @@ $routePermissions = [
     'students'       => 'students.view',
     'uploadstudents' => 'students.manage',
     'credentials'    => 'students.credentials',
-    'complaints'     => ['complaints.manage', 'complaints.view_own', 'complaints.create'],
+    'complaint'      => ['complaints.view_own', 'complaints.create'],
+    'complaints'     => 'complaints.manage',
     'resultslips'    => ['results.view_slips', 'results.view_own'],
     'uploadmarks'    => 'marks.upload',
     'restricted'     => 'students.restrict',
@@ -68,9 +69,13 @@ $renderInlineStudentHome = false;
                 $title = 'Upload Credentials';
                 $subtitle = 'Student Initial Credentials';
                 break;
+            case 'complaint':
+                $title = 'My Complaints';
+                $subtitle = 'Submit & Track Complaints';
+                break;
             case 'complaints':
                 $title = 'Student Complaints';
-                $subtitle = $gate->can('complaints.manage') ? 'Treat Complaints' : 'My Complaints';
+                $subtitle = 'Treat Complaints';
                 break;
             case 'resultslips':
                 $title = 'Result Slips';
@@ -136,6 +141,15 @@ $renderInlineStudentHome = false;
                 __DIR__ . "/view/{$rolePrefix}.resultslips.php",
                 __DIR__ . '/view/resultslips.php',
             ],
+            $slug === 'complaints' && $role === 'Student' => [
+                __DIR__ . '/view/student.complaint.php',
+                __DIR__ . '/view/error-404.php',
+            ],
+            $slug === 'complaints' => [
+                __DIR__ . '/view/admin.complaints.php',
+                __DIR__ . "/view/{$rolePrefix}.complaints.php",
+                __DIR__ . '/view/complaints.php',
+            ],
             default => [
                 __DIR__ . "/view/{$rolePrefix}.{$slug}.php",
                 __DIR__ . "/view/admin.{$slug}.php",
@@ -190,14 +204,22 @@ $menu = [
     ],
 
     ['type' => 'header', 'label' => 'Support'],
-    [
-        'type' => 'item',
-        'route' => 'complaints',
-        'label' => $gate->can('complaints.manage') ? 'Complaints' : 'My Complaints',
-        'icon' => 'feather icon-message-square',
-        'can' => ['complaints.manage', 'complaints.create', 'complaints.view_own'],
-        'badge' => $gate->can('complaints.manage') ? $pendingcomplaints : 0,
-    ],
+    $gate->can('complaints.manage')
+        ? [
+            'type' => 'item',
+            'route' => 'complaints',
+            'label' => 'Complaints',
+            'icon' => 'feather icon-message-square',
+            'can' => ['complaints.manage'],
+            'badge' => $pendingcomplaints,
+        ]
+        : [
+            'type' => 'item',
+            'route' => 'complaint',
+            'label' => 'My Complaints',
+            'icon' => 'feather icon-message-square',
+            'can' => ['complaints.create', 'complaints.view_own'],
+        ],
 
     ['type' => 'header', 'label' => 'System'],
     ['type' => 'item', 'route' => 'acadtermyear', 'label' => 'Academic Year / Term', 'icon' => 'feather icon-calendar', 'can' => ['system.config']],

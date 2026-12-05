@@ -66,8 +66,6 @@ if (isset($_GET['id']) && is_numeric((string) $_GET['id'])) {
     }
 }
 
-$flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
-$flashMsg = isset($_GET['msg']) ? trim((string) $_GET['msg']) : '';
 
 $complaintsList = [];
 if (isset($link) && $link instanceof mysqli) {
@@ -114,15 +112,6 @@ $statusOptions = ['Being Treated', 'Treated', 'Closed'];
             </div>
 
             <div class="card-body">
-                <?php if ($flashErr !== ''): ?>
-                    <div class="alert alert-danger mb-3" role="alert">
-                        <strong><?= $e($flashErr) ?></strong>
-                    </div>
-                <?php elseif ($flashMsg !== ''): ?>
-                    <div class="alert alert-success mb-3" role="alert">
-                        <strong><?= $e($flashMsg) ?></strong>
-                    </div>
-                <?php endif; ?>
 
                 <form class="form form-vertical" action="controller/admin.updatecomplaint.php" method="post">
                     <input type="hidden" name="complaintid" value="<?= $fcomplaintid ?>">

@@ -1,211 +1,324 @@
- <?php
-   // session_start();
-    if (!($_SESSION['auth']['credential'] > 0)) {
-        header("location:../index.php?emsg=login required");
+<?php
+
+declare(strict_types=1);
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
+
+$credId = (int) ($_SESSION['auth']['credential'] ?? $_SESSION['auth_credential_id'] ?? 0);
+$matnum = trim((string) ($_SESSION['auth']['matnum'] ?? $_SESSION['auth_matnum'] ?? ''));
+
+if ($credId <= 0 || $matnum === '') {
+    if (!headers_sent()) {
+        header('Location: ../index.php?emsg=' . urlencode('login required'));
         exit;
     }
+    echo '<div class="alert alert-danger">Session expired. Please log in again.</div>';
+    return;
+}
 
-    $matnum = $_SESSION['auth']['matnum'];
-    include("resultsadmin/model/rcs_config.php");
-    if (isset($_GET['id'])) {
-        //get details for this complaintid for editing
-        $viewcomplaintid = $_GET['id'];
-        $sqlcomplaints = "select * from tbl_studentcomplaints where complaintid=$viewcomplaintid AND matnum='$matnum'  AND (startyear=(select startyear from currentacademicyear)) AND (semester=(select termid from currentacademicyear)) ";
-
-        $resultcom = mysqli_query($link, $sqlcomplaints);
-        $rcom = mysqli_fetch_object($resultcom);
-
-        $fsubject = $rcom->subject;
-        $fdescription = $rcom->description;
-        $fcomplaintid = (int)$rcom->complaintid;
+if (!isset($link) || !($link instanceof mysqli)) {
+    if (file_exists(__DIR__ . '/resultsadmin/model/rcs_config.php')) {
+        include_once __DIR__ . '/resultsadmin/model/rcs_config.php';
+    } elseif (file_exists(__DIR__ . '/../config/rcs_config.php')) {
+        include_once __DIR__ . '/../config/rcs_config.php';
+    } elseif (file_exists(__DIR__ . '/../model/rcs_config.php')) {
+        include_once __DIR__ . '/../model/rcs_config.php';
     }
-    ?>
- <script>
-     function deleteComplaint(complaintid) {
-         if (confirm("Do you want to delete the complaint?")) {
-             window.location.href = "controller/student.deletecomplaint.php?id=" + complaintid;
-         } else {
-             return false;
-         }
-     }
+}
 
-     function cancelComplaint(complaintid) {
-         if (confirm("Do you want to Cancel this complaint?")) {
-             window.location.href = "controller/student.cancelcomplaint.php?id=" + complaintid;
-         } else {
-             return false;
-         }
-     }
+$fsubject = '';
+$fdescription = '';
+$fcomplaintid = 0;
 
+$myComplaints = [];
 
-     function editComplaint(complaintid) {
+if (isset($link) && $link instanceof mysqli) {
+    if (isset($_GET['id']) && is_numeric((string) $_GET['id'])) {
+        $viewcomplaintid = (int) $_GET['id'];
+        if ($viewcomplaintid > 0) {
+            $stmtEdit = $link->prepare(
+                'SELECT complaintid, subject, description
+                 FROM tbl_studentcomplaints
+                 WHERE complaintid = ?
+                   AND matnum = ?
+                   AND startyear = (SELECT startyear FROM currentacademicyear LIMIT 1)
+                   AND semester = (SELECT termid FROM currentacademicyear LIMIT 1)
+                 LIMIT 1'
+            );
+            if ($stmtEdit) {
+                $stmtEdit->bind_param('is', $viewcomplaintid, $matnum);
+                $stmtEdit->execute();
+                $colId = null;
+                $colSubj = null;
+                $colDesc = null;
+                $stmtEdit->bind_result($colId, $colSubj, $colDesc);
+                if ($stmtEdit->fetch() === true) {
+                    $fcomplaintid = (int) ($colId ?? 0);
+                    $fsubject = (string) ($colSubj ?? '');
+                    $fdescription = (string) ($colDesc ?? '');
+                }
+                $stmtEdit->close();
+            }
+        }
+    }
 
-         window.location.href = "student.home.php?m=complaint&id=" + complaintid;
+    $stmtList = $link->prepare(
+        'SELECT complaintid, subject, description, datetimesubmitted, replydatetime, status, replymessage, adminid
+         FROM tbl_studentcomplaints
+         WHERE matnum = ?
+           AND startyear = (SELECT startyear FROM currentacademicyear LIMIT 1)
+           AND semester = (SELECT termid FROM currentacademicyear LIMIT 1)
+         ORDER BY datetimesubmitted DESC'
+    );
+    if ($stmtList) {
+        $stmtList->bind_param('s', $matnum);
+        $stmtList->execute();
+        $cId = null;
+        $cSubj = null;
+        $cDesc = null;
+        $cSubDate = null;
+        $cRepDate = null;
+        $cStatus = null;
+        $cReply = null;
+        $cAdmin = null;
+        $stmtList->bind_result($cId, $cSubj, $cDesc, $cSubDate, $cRepDate, $cStatus, $cReply, $cAdmin);
+        while ($stmtList->fetch() === true) {
+            $myComplaints[] = [
+                'complaintid' => (int) ($cId ?? 0),
+                'subject' => (string) ($cSubj ?? ''),
+                'description' => (string) ($cDesc ?? ''),
+                'datetimesubmitted' => (string) ($cSubDate ?? ''),
+                'replydatetime' => (string) ($cRepDate ?? ''),
+                'status' => (string) ($cStatus ?? ''),
+                'replymessage' => (string) ($cReply ?? ''),
+                'adminid' => $cAdmin,
+            ];
+        }
+        $stmtList->close();
+    }
+}
 
-     }
+$truncateText = static function (string $text, int $limit = 50): string {
+    $clean = trim($text);
+    if (function_exists('mb_strlen') && function_exists('mb_substr')) {
+        return mb_strlen($clean, 'UTF-8') > $limit
+            ? mb_substr($clean, 0, $limit, 'UTF-8') . '...'
+            : $clean;
+    }
+    return strlen($clean) > $limit ? substr($clean, 0, $limit) . '...' : $clean;
+};
+?>
 
-     function populateStudentComplaint(complaintid, matnum1) {
-         $.ajax({
-             url: 'controller/ajax.getcomplaintdetails.php',
-             data: {
-                 id: complaintid,
-                 matnum: matnum1
-             },
-             type: 'post',
-             success: function(data) {
+<script>
+    function deleteComplaint(complaintid) {
+        if (confirm("Do you want to delete the complaint?")) {
+            window.location.href = "controller/student.deletecomplaint.php?id=" + encodeURIComponent(complaintid);
+        }
+    }
 
-                 $("#viewComplaintContent").html(data);
-             }
-         });
+    function cancelComplaint(complaintid) {
+        if (confirm("Do you want to cancel this complaint?")) {
+            window.location.href = "controller/student.cancelcomplaint.php?id=" + encodeURIComponent(complaintid);
+        }
+    }
 
-     }
- </script>
- <section id="basic-vertical-layouts">
-     <div class="row match-height">
-         <div class="col-md-6 col-12">
-             <div class="card">
-                 <div class="card-header">
-                     <h4 class="card-title" style="color:green;">Complaint Form (<a title="Start a New Complaint" href="student.home.php?m=complaint">+ New</a>)</h4>
-                 </div>
-                 <div class="card-content">
-                     <div class="card-body">
-                         <?php
-                            if (isset($_GET["emsg"])) {
-                                echo '<div class="alert alert-danger mb-2" role="alert">
-                            <strong>' . @$_GET["emsg"] . '</strong>
-                            </div>';
-                            } else if (isset($_GET["msg"])) {
-                                echo '<div class="alert alert-success mb-2" role="alert">
-                            <strong>' . @$_GET["msg"] . '</strong> 
-                            </div>';
-                            }
-                            ?>
-                         <form class="form form-vertical" action="controller/student.sendcomplaint.php" method="post">
-                             <div class="form-body">
-                                 <div class="row">
-                                     <div class="col-12">
-                                         <div class="form-group">
-                                             <label for="first-name-vertical">Subject*</label>
-                                             <input type="text" id="first-name-vertical" class="form-control" name="subject" value="<?= @$fsubject ?>" placeholder="Subject of the Complaint" required>
-                                             <input type="hidden" name="complaintid" value="<?= @$fcomplaintid ?>" />
-                                         </div>
-                                     </div>
-                                     <div class="col-12">
-                                         <div class="form-group">
-                                             <label for="email-id-vertical">Complaint Details*</label>
-                                             <textarea rows="5" id="complaintdetails" class="form-control" name="complaintdetails" placeholder="Complaint Details" required><?= @$fdescription ?></textarea>
-                                         </div>
-                                     </div>
+    function editComplaint(complaintid) {
+        window.location.href = "?m=complaint&id=" + encodeURIComponent(complaintid);
+    }
 
-                                     <div class="col-12">
-                                         <button type="submit" class="btn btn-success mr-1 mb-1"><?php if (empty($fcomplaintid)) {
-                                                                                                        echo 'Submit';
-                                                                                                    } else {
-                                                                                                        echo 'Update';
-                                                                                                    } ?></button>
-                                         <button type="reset" class="btn btn-outline-warning mr-1 mb-1">Reset</button>
-                                     </div>
-                                 </div>
-                             </div>
-                         </form>
-                     </div>
-                 </div>
-             </div>
-         </div>
-         <div class="col-md-6 col-12">
-             <div class="card" style="background:#c6ebf7;">
-                 <div class="card-header">
-                     <h4 class="card-title" style="color:brown;">Current Semester Complaints</h4>
-                 </div>
-                 <div class="card-content">
-                     <div class="card-body">
-                         <div class="table-responsive">
-                             <table class="table table-striped mb-0" style="font-size:0.8em;">
-                                 <thead>
-                                     <tr>
-                                         <th scope="col">Action</th>
-                                         <th scope="col">Date Submitted</th>
-                                         <th scope="col">Subject</th>
-                                         <th scope="col">Description</th>
-                                         <th scope="col">Status</th>
-                                     </tr>
-                                 </thead>
-                                 <tbody>
-                                     <?php
-                                        $sqlmycomplaints = "select * from tbl_studentcomplaints where (matnum='$matnum') AND (startyear=(select startyear from currentacademicyear)) AND (semester=(select termid from currentacademicyear)) order by datetimesubmitted desc";
-                                        //echo $sqlmycomplaints;
-                                        $resultcomp = mysqli_query($link, $sqlmycomplaints);
-                                        if (mysqli_num_rows($resultcomp) > 0) {
-                                            while ($rc = mysqli_fetch_object($resultcomp)) {
-                                                $complaintid = $rc->complaintid;
-                                                $subject = $rc->subject;
-                                                $description = $rc->description;
-                                                $datetimesubmitted = substr($rc->datetimesubmitted, 0, 16);
-                                                $replydatetime = substr($rc->replydatetime, 0, 16);
-                                                $status = $rc->status;
-                                                $replymsg = $rc->replymessage;
-                                                $adminid = $rc->adminid;
+    window.populateStudentComplaint = function (complaintid, matnum1) {
+        $("#viewComplaintContent").html('<div class="text-center py-3 text-muted">Loading complaint details...</div>');
+        $.ajax({
+            url: 'controller/ajax.getcomplaintdetails.php',
+            data: { id: complaintid, matnum: matnum1 },
+            type: 'post',
+            success: function (data) {
+                $("#viewComplaintContent").html(data);
+            },
+            error: function () {
+                $("#viewComplaintContent").html('<div class="alert alert-danger mb-0">Unable to load complaint details.</div>');
+            }
+        });
+    };
 
-                                                $edit = '<i onclick="editComplaint(' . $complaintid . ')" title="Edit Complaint" style="color:blue;" class="feather icon-edit"></i>&nbsp;';
-                                                $del = '<i onclick="deleteComplaint(' . $complaintid . ');" title="Delete Complaint" style="color:red;" class="feather icon-trash-2"></i>&nbsp;';
-                                                $view = '<i title="View Complaint" style="color:green;" class="feather icon-zoom-in"  data-toggle="modal" data-target="#viewComplaint" onclick="populateStudentComplaint(' . $complaintid . ',\'' . $matnum . '\');"></i>&nbsp;';
-                                                $cancel = '<i onclick="cancelComplaint(' . $complaintid . '); " title="Cancel this Complaint. It is my error." style="color:brown;" class="feather icon-x-circle"></i>&nbsp;';
+    $(function () {
+        $(document).on('click', '.btn-view-complaint', function () {
+            window.populateStudentComplaint($(this).data('complaintid'), String($(this).data('matnum') || ''));
+        });
+    });
+</script>
 
+<section id="basic-vertical-layouts">
+    <div class="row match-height">
+        <!-- Student Complaint Form -->
+        <div class="col-lg-5 col-md-6 col-12 mb-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white border-bottom py-3 d-flex align-items-center justify-content-between">
+                    <h4 class="card-title mb-0 text-success font-weight-bold">
+                        Complaint Form
+                    </h4>
+                    <a title="Start a New Complaint" href="?m=complaint" class="btn btn-sm btn-outline-success">
+                        + New
+                    </a>
+                </div>
 
-                                                if ($status != 'Pending') {
-                                                    $del = '';
-                                                    $edit = '';
-                                                }
+                <div class="card-body">
 
-                                                if ($status != 'Being Treated') {
-                                                    $cancel = '';
-                                                }
+                    <form class="form form-vertical" action="controller/student.sendcomplaint.php" method="post">
+                        <input type="hidden" name="complaintid" value="<?= $fcomplaintid ?>" />
 
+                        <div class="form-group">
+                            <label for="subject-vertical" class="font-weight-bold">Subject *</label>
+                            <input
+                                type="text"
+                                id="subject-vertical"
+                                class="form-control"
+                                name="subject"
+                                value="<?= $e($fsubject) ?>"
+                                placeholder="Subject of the Complaint"
+                                required
+                            />
+                        </div>
 
-                                                echo ' <tr>
-                                            <th scope="col" style="font-size:1.2em;">' . $view . $edit . $del .  $cancel . '</th>
-                                            <td>' . $datetimesubmitted . '</td>
-                                            <td>' . $subject . '</td>
-                                            <td title="' . $description . '">' . substr($description, 0.50) . '...</td>
-                                            <td>' . $status . '</td>
-                                        </tr>';
-                                            }
-                                        } else {
-                                            echo '<tr><td colspan="5" style="font-weight:bold; color:green;">**** No Complaint ****</td></tr>';
-                                        }
+                        <div class="form-group">
+                            <label for="complaintdetails" class="font-weight-bold">Complaint Details *</label>
+                            <textarea
+                                rows="5"
+                                id="complaintdetails"
+                                class="form-control"
+                                name="complaintdetails"
+                                placeholder="Describe your complaint clearly..."
+                                required
+                            ><?= $e($fdescription) ?></textarea>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center pt-1">
+                            <button type="submit" class="btn btn-success mr-2 mb-1">
+                                <?= $fcomplaintid > 0 ? 'Update' : 'Submit' ?>
+                            </button>
+                            <button type="reset" class="btn btn-outline-warning mb-1">
+                                Reset
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Current Semester Complaints -->
+        <div class="col-lg-7 col-md-6 col-12 mb-4">
+            <div class="card border-0 shadow-sm h-100" style="background: #f4fbfe;">
+                <div class="card-header bg-white border-bottom py-3 d-flex align-items-center justify-content-between">
+                    <h4 class="card-title mb-0 font-weight-bold" style="color: brown;">
+                        Current Semester Complaints
+                    </h4>
+                    <span class="badge badge-light border text-muted">
+                        <?= number_format(count($myComplaints)) ?> Total
+                    </span>
+                </div>
+
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-striped table-sm mb-0" style="font-size: 0.85em;">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="text-nowrap">Action</th>
+                                    <th scope="col" class="text-nowrap">Date Submitted</th>
+                                    <th scope="col">Subject</th>
+                                    <th scope="col">Description</th>
+                                    <th scope="col">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (!empty($myComplaints)): ?>
+                                    <?php foreach ($myComplaints as $rc): ?>
+                                        <?php
+                                        $cid = $rc['complaintid'];
+                                        $status = $rc['status'];
+                                        $subDate = substr($rc['datetimesubmitted'], 0, 16);
+                                        $shortDesc = $truncateText($rc['description'], 50);
                                         ?>
+                                        <tr>
+                                            <td class="text-nowrap" style="font-size: 1.15em;">
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-link p-0 mr-1 text-success btn-view-complaint"
+                                                    data-toggle="modal"
+                                                    data-target="#viewComplaint"
+                                                    data-complaintid="<?= $cid ?>"
+                                                    data-matnum="<?= $e($matnum) ?>"
+                                                    title="View Complaint"
+                                                >
+                                                    <i class="feather icon-zoom-in"></i>
+                                                </button>
 
-                                 </tbody>
-                             </table>
-                         </div>
-                     </div>
-                 </div>
-             </div>
-         </div>
-     </div>
- </section>
+                                                <?php if ($status === 'Pending'): ?>
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-link p-0 mr-1 text-primary"
+                                                        onclick="editComplaint(<?= $cid ?>)"
+                                                        title="Edit Complaint"
+                                                    >
+                                                        <i class="feather icon-edit"></i>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-link p-0 mr-1 text-danger"
+                                                        onclick="deleteComplaint(<?= $cid ?>)"
+                                                        title="Delete Complaint"
+                                                    >
+                                                        <i class="feather icon-trash-2"></i>
+                                                    </button>
+                                                <?php endif; ?>
 
+                                                <?php if ($status === 'Being Treated'): ?>
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-link p-0 text-warning"
+                                                        onclick="cancelComplaint(<?= $cid ?>)"
+                                                        title="Cancel this Complaint (It is my error)"
+                                                    >
+                                                        <i class="feather icon-x-circle"></i>
+                                                    </button>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="text-nowrap"><?= $e($subDate) ?></td>
+                                            <td><?= $e($rc['subject']) ?></td>
+                                            <td title="<?= $e($rc['description']) ?>"><?= $e($shortDesc) ?></td>
+                                            <td class="text-nowrap"><?= $e($status) ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <tr>
+                                        <td colspan="5" class="text-center font-weight-bold text-success py-4">
+                                            No complaints submitted for the current semester.
+                                        </td>
+                                    </tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
 
-
-
- <!--modal to view student-->
- <div class="modal fade text-left" id="viewComplaint" tabindex="-1" role="dialog" aria-labelledby="myModalLabel33" aria-hidden="true">
-     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
-         <div class="modal-content">
-             <div class="modal-header">
-                 <h4 class="modal-title" id="myModalLabel33">View Complaint Details</h4>
-                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                     <span aria-hidden="true">&times;</span>
-                 </button>
-             </div>
-             <form action="#">
-                 <div class="modal-body" id="viewComplaintContent">
-
-                 </div>
-                 <!-- <div class="modal-footer">
-                                                                <button type="button" class="btn btn-primary" data-dismiss="modal">Login</button>
-                                                            </div> -->
-             </form>
-         </div>
-     </div>
- </div>
+<!-- Modal: View Complaint Details -->
+<div class="modal fade text-left" id="viewComplaint" tabindex="-1" role="dialog" aria-labelledby="viewComplaintLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="viewComplaintLabel">View Complaint Details</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="viewComplaintContent"></div>
+        </div>
+    </div>
+</div>
