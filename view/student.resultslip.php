@@ -201,11 +201,11 @@ if ($numrows > 0) {
             $total = $ca + $exam;
             $datemodified = $rm->datemodified;
 
-            $credval = $rm->creditvalue;
-            $catotal = $rm->catotal;
-            if (empty($catotal)) {
-                $catotal = 40;
-            } //assume 40 for ca by default
+            $credval = isset($rm->creditvalue) ? (float) $rm->creditvalue : 0.0;
+            $catotal = isset($rm->catotal) ? (float) $rm->catotal : 0.0;
+            if ($catotal <= 0) {
+                $catotal = 40.0; // assume 40 for ca by default
+            }
             if ($credval > 0) {
                 $creditvalue = $credval;
             }
