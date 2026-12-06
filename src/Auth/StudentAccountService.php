@@ -6,6 +6,8 @@ namespace App\Auth;
 
 use mysqli;
 use mysqli_stmt;
+use RuntimeException;
+use Throwable;
 
 class StudentAccountService
 {
@@ -77,6 +79,173 @@ class StudentAccountService
         $last = mb_strlen($local) > 1 ? mb_substr($local, -1) : '';
 
         return $first . '****' . $last . '@' . $domain;
+    }
+
+    /**
+ * Validates student against tbl_uploadstudents + valid unused pass token,
+ * then inserts into tbl_studentcredentials and marks token used with matnum.
+ *
+ * @return array{ok: bool, error?: string, data?: array<string, mixed>}
+ */
+    public function registerWithPassToken(
+        string $matnum,
+        string $email,
+        string $tel,
+        string $password,
+        string $passToken
+    ): array {
+        $cleanMatnum = strtoupper(trim($matnum));
+        $cleanEmail = strtolower(trim($email));
+        $cleanTel = trim($tel);
+        $normalizedToken = strtoupper(trim($passToken));
+        $tokenHash = hash('sha256', $normalizedToken);
+
+        // 1. Verify student exists in tbl_uploadstudents
+        $stmtStud = $this->db->prepare(
+            'SELECT matriculationno, fullnames
+         FROM tbl_uploadstudents
+         WHERE LOWER(matriculationno) = LOWER(?)
+         LIMIT 1'
+        );
+        if (!$stmtStud) {
+            return ['ok' => false, 'error' => 'Unable to verify student record right now.'];
+        }
+        $stmtStud->bind_param('s', $cleanMatnum);
+        $stmtStud->execute();
+        $dbMatnum = $dbFullnames = null;
+        $stmtStud->bind_result($dbMatnum, $dbFullnames);
+        $foundStudent = $stmtStud->fetch() === true;
+        $stmtStud->close();
+
+        if (!$foundStudent || trim((string) $dbMatnum) === '') {
+            return ['ok' => false, 'error' => 'Matricule number was not found in the uploaded student records.'];
+        }
+        $canonicalMatnum = trim((string) $dbMatnum);
+        $studentName = trim((string) ($dbFullnames ?? $canonicalMatnum));
+
+        // 2. Check if already registered in tbl_studentcredentials
+        $stmtExists = $this->db->prepare(
+            'SELECT credentialid, status
+         FROM tbl_studentcredentials
+         WHERE LOWER(matnum) = LOWER(?) OR LOWER(email) = LOWER(?)
+         LIMIT 1'
+        );
+        if ($stmtExists) {
+            $stmtExists->bind_param('ss', $canonicalMatnum, $cleanEmail);
+            $stmtExists->execute();
+            $exId = 0;
+            $exStatus = null;
+            $stmtExists->bind_result($exId, $exStatus);
+            $alreadyExists = $stmtExists->fetch() === true;
+            $stmtExists->close();
+
+            if ($alreadyExists) {
+                return [
+                    'ok' => false,
+                    'error' => 'An account with this matricule number or email already exists. Please sign in or contact support.',
+                ];
+            }
+        }
+
+        // 3. Validate pass token (exists, unused, not expired)
+        $stmtTok = $this->db->prepare(
+            'SELECT tokenid, status, expires_at
+         FROM tbl_pass_tokens
+         WHERE token_hash = ?
+         LIMIT 1'
+        );
+        if (!$stmtTok) {
+            return ['ok' => false, 'error' => 'Unable to validate pass token right now.'];
+        }
+        $stmtTok->bind_param('s', $tokenHash);
+        $stmtTok->execute();
+        $tokId = 0;
+        $tokStatus = $tokExpires = null;
+        $stmtTok->bind_result($tokId, $tokStatus, $tokExpires);
+        $foundToken = $stmtTok->fetch() === true;
+        $stmtTok->close();
+
+        if (!$foundToken || (int) $tokId <= 0) {
+            return ['ok' => false, 'error' => 'Invalid pass token. Please check the token printed on your pass.'];
+        }
+        if ((string) $tokStatus !== 'unused') {
+            return ['ok' => false, 'error' => 'This pass token has already been used or is no longer active.'];
+        }
+        if (strtotime((string) $tokExpires) !== false && strtotime((string) $tokExpires) < time()) {
+            return ['ok' => false, 'error' => 'This pass token has expired. Please request a valid pass.'];
+        }
+
+        // 4. Insert into tbl_studentcredentials and claim token atomically
+        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+        $activationCode = $this->generateActivationCode(6);
+        $now = date('Y-m-d H:i:s');
+        $dateModified = date('Y-m-d');
+        $nextStatus = 'activate';
+        $comment = 'Registered via pass token #' . (int) $tokId . ' | Tel: ' . $cleanTel;
+
+        $this->db->begin_transaction();
+
+        try {
+            $stmtIns = $this->db->prepare(
+                'INSERT INTO tbl_studentcredentials
+             (matnum, email, password, tel, status, activationcode, datemodified, comment)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            if (!$stmtIns) {
+                throw new RuntimeException('Failed to prepare credentials insert.');
+            }
+
+            $stmtIns->bind_param(
+                'ssssssss',
+                $canonicalMatnum,
+                $cleanEmail,
+                $passwordHash,
+                $cleanTel,
+                $nextStatus,
+                $activationCode,
+                $dateModified,
+                $comment
+            );
+            if (!$stmtIns->execute()) {
+                $stmtIns->close();
+                throw new RuntimeException('Failed to insert student credentials.');
+            }
+            $newCredId = (int) $this->db->insert_id;
+            $stmtIns->close();
+
+            $usedStatus = 'used';
+            $stmtClaim = $this->db->prepare(
+                'UPDATE tbl_pass_tokens
+             SET status = ?, matnum = ?, used_at = ?, used_by_credential_id = ?
+             WHERE tokenid = ? AND status = \'unused\'
+             LIMIT 1'
+            );
+            if (!$stmtClaim) {
+                throw new RuntimeException('Failed to prepare pass token update.');
+            }
+            $stmtClaim->bind_param('sssii', $usedStatus, $canonicalMatnum, $now, $newCredId, $tokId);
+            if (!$stmtClaim->execute() || $stmtClaim->affected_rows < 1) {
+                $stmtClaim->close();
+                throw new RuntimeException('Pass token was just claimed or could not be updated.');
+            }
+            $stmtClaim->close();
+
+            $this->db->commit();
+
+            return [
+                'ok' => true,
+                'data' => [
+                    'credential_id' => $newCredId,
+                    'matnum' => $canonicalMatnum,
+                    'email' => $cleanEmail,
+                    'student_name' => $studentName,
+                    'activation_code' => $activationCode,
+                ],
+            ];
+        } catch (Throwable $e) {
+            $this->db->rollback();
+            return ['ok' => false, 'error' => 'Could not complete registration: ' . $e->getMessage()];
+        }
     }
 
     /**

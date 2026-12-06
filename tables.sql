@@ -5,9 +5,9 @@ CREATE TABLE `currentacademicyear` (
 ) ENGINE = InnoDB DEFAULT CHARSET = latin1;
 
 CREATE TABLE `gender` (
-  `genderid` varchar(1) NOT NULL,
-  `gender` varchar(1) NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=latin1;
+    `genderid` varchar(1) NOT NULL,
+    `gender` varchar(1) NOT NULL
+) ENGINE = InnoDB DEFAULT CHARSET = latin1;
 
 CREATE TABLE `lkup_coursetitle` (
     `courseid` int(11) NOT NULL,
@@ -22,9 +22,9 @@ CREATE TABLE `lkup_securityquestions` (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8;
 
 CREATE TABLE `mstatus` (
-  `msid` int NOT NULL,
-  `mstatus` varchar(10) NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=latin1;
+    `msid` int NOT NULL,
+    `mstatus` varchar(10) NOT NULL
+) ENGINE = InnoDB DEFAULT CHARSET = latin1;
 
 CREATE TABLE `role` (
     `roleid` int(11) NOT NULL,
@@ -37,27 +37,27 @@ CREATE TABLE `status` (
 ) ENGINE = InnoDB DEFAULT CHARSET = latin1;
 
 CREATE TABLE `student` (
-  `studentid` int NOT NULL,
-  `sregnum` char(12) NOT NULL,
-  `spassword` varchar(25) NOT NULL,
-  `surname` varchar(50) NOT NULL,
-  `othernames` varchar(100) DEFAULT NULL,
-  `currentclassid` int NOT NULL,
-  `dob` date DEFAULT NULL,
-  `pob` varchar(50) DEFAULT NULL,
-  `gender` varchar(1) NOT NULL,
-  `saddress` varchar(100) DEFAULT NULL,
-  `stel` varchar(20) DEFAULT NULL,
-  `semail` varchar(50) DEFAULT NULL,
-  `sphoto` varchar(200) DEFAULT NULL,
-  `gfullname` varchar(100) DEFAULT NULL,
-  `gaddress` varchar(100) DEFAULT NULL,
-  `gtel` varchar(20) DEFAULT NULL,
-  `gemail` varchar(50) DEFAULT NULL,
-  `goccupation` varchar(50) DEFAULT NULL,
-  `sstatusid` int NOT NULL,
-  `dateofenrolment` date DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=latin1;
+    `studentid` int NOT NULL,
+    `sregnum` char(12) NOT NULL,
+    `spassword` varchar(25) NOT NULL,
+    `surname` varchar(50) NOT NULL,
+    `othernames` varchar(100) DEFAULT NULL,
+    `currentclassid` int NOT NULL,
+    `dob` date DEFAULT NULL,
+    `pob` varchar(50) DEFAULT NULL,
+    `gender` varchar(1) NOT NULL,
+    `saddress` varchar(100) DEFAULT NULL,
+    `stel` varchar(20) DEFAULT NULL,
+    `semail` varchar(50) DEFAULT NULL,
+    `sphoto` varchar(200) DEFAULT NULL,
+    `gfullname` varchar(100) DEFAULT NULL,
+    `gaddress` varchar(100) DEFAULT NULL,
+    `gtel` varchar(20) DEFAULT NULL,
+    `gemail` varchar(50) DEFAULT NULL,
+    `goccupation` varchar(50) DEFAULT NULL,
+    `sstatusid` int NOT NULL,
+    `dateofenrolment` date DEFAULT NULL
+) ENGINE = InnoDB DEFAULT CHARSET = latin1;
 
 CREATE TABLE `tbl_logs` (
     `id` int(11) NOT NULL,
@@ -172,3 +172,46 @@ CREATE TABLE `title` (
     `titleid` int(11) NOT NULL,
     `title` varchar(30) NOT NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = latin1;
+
+CREATE TABLE `tbl_pass_batches` (
+    `batchid` int(11) NOT NULL AUTO_INCREMENT,
+    `batch_code` varchar(32) NOT NULL,
+    `total_passes` int(11) NOT NULL,
+    `expiry_days` int(11) NOT NULL DEFAULT 90,
+    `generated_at` datetime NOT NULL,
+    `expires_at` datetime NOT NULL,
+    `created_by` int(11) DEFAULT NULL,
+    `notes` varchar(255) DEFAULT NULL,
+    PRIMARY KEY (`batchid`),
+    UNIQUE KEY `uq_pass_batches_code` (`batch_code`),
+    KEY `idx_pass_batches_generated_at` (`generated_at`),
+    KEY `idx_pass_batches_expires_at` (`expires_at`),
+    KEY `idx_pass_batches_created_by` (`created_by`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8;
+
+CREATE TABLE `tbl_pass_tokens` (
+    `tokenid` int(11) NOT NULL AUTO_INCREMENT,
+    `batchid` int(11) NOT NULL,
+    `pass_no` int(11) NOT NULL,
+    `token_code` varchar(24) NOT NULL,
+    `token_hash` char(64) NOT NULL,
+    `status` enum(
+        'unused',
+        'used',
+        'expired',
+        'revoked'
+    ) NOT NULL DEFAULT 'unused',
+    `matnum` varchar(20) DEFAULT NULL,
+    `created_at` datetime NOT NULL,
+    `expires_at` datetime NOT NULL,
+    `used_at` datetime DEFAULT NULL,
+    `used_by_credential_id` int(11) DEFAULT NULL,
+    PRIMARY KEY (`tokenid`),
+    UNIQUE KEY `uq_pass_tokens_code` (`token_code`),
+    UNIQUE KEY `uq_pass_tokens_hash` (`token_hash`),
+    UNIQUE KEY `uq_pass_tokens_batch_passno` (`batchid`, `pass_no`),
+    KEY `idx_pass_tokens_batch_status` (`batchid`, `status`),
+    KEY `idx_pass_tokens_status_expiry` (`status`, `expires_at`),
+    KEY `idx_pass_tokens_matnum` (`matnum`),
+    CONSTRAINT `fk_pass_tokens_batch` FOREIGN KEY (`batchid`) REFERENCES `tbl_pass_batches` (`batchid`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8;

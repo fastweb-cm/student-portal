@@ -26,6 +26,7 @@ if ($db) {
 }
 
 $sessignup = is_array($_SESSION['sessignup'] ?? null) ? $_SESSION['sessignup'] : [];
+$prefillPassToken = htmlspecialchars((string) ($sessignup['pass_token'] ?? ''), ENT_QUOTES, 'UTF-8');
 $prefillMatnum = htmlspecialchars((string) ($sessignup['matnum'] ?? ''), ENT_QUOTES, 'UTF-8');
 $prefillEmail = htmlspecialchars((string) ($sessignup['email'] ?? ''), ENT_QUOTES, 'UTF-8');
 $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, 'UTF-8');
@@ -99,9 +100,9 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
                                             <i class="feather icon-info mr-25"></i> Registration Guidelines
                                         </h6>
                                         <ul class="pl-1 mb-0 small" style="color: #343a40; line-height: 1.55;">
-                                            <li class="mb-50">Use the <strong>exact email address</strong> previously registered with the institution.</li>
+                                            <li class="mb-50">Enter a valid, unused <strong>Pass Token</strong> from your issued pass slip and check its expiry date.</li>
                                             <li class="mb-50">Watch out for digit <strong>0</strong> vs. letter <strong>O</strong> in your matricule number.</li>
-                                            <li>If your details do not auto-match, contact the system administrator for manual activation.</li>
+                                            <li>Enter a valid email address you can access—your account activation link will be sent there.</li>
                                         </ul>
                                     </div>
 
@@ -122,7 +123,7 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
                                                     <img src="assets/img/huib-logo.jpeg" alt="HUIb" class="d-lg-none" style="height: 36px;">
                                                 </div>
                                                 <p class="small mb-0 mt-50" style="color: #495057;">
-                                                    Enter your institutional details below to create and activate your account.
+                                                    Enter your pass token and student details below to create your account.
                                                 </p>
                                                 <hr class="mb-0" />
                                             </div>
@@ -143,6 +144,21 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
                                                 <form action="controller/student.signup.php" method="post">
                                                     <fieldset class="form-label-group form-group position-relative has-icon-left">
                                                         <input type="text"
+                                                               class="form-control text-uppercase"
+                                                               name="pass_token"
+                                                               id="signup-pass-token"
+                                                               placeholder="Pass Token (e.g. HB-XXXX-XXXX-XXXX)"
+                                                               value="<?php echo $prefillPassToken; ?>"
+                                                               autocomplete="off"
+                                                               required>
+                                                        <div class="form-control-position">
+                                                            <i class="feather icon-lock"></i>
+                                                        </div>
+                                                        <label for="signup-pass-token">Pass Token *</label>
+                                                    </fieldset>
+
+                                                    <fieldset class="form-label-group form-group position-relative has-icon-left">
+                                                        <input type="text"
                                                                class="form-control"
                                                                name="matnum"
                                                                id="signup-matnum"
@@ -160,13 +176,14 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
                                                                class="form-control"
                                                                name="email"
                                                                id="signup-email"
-                                                               placeholder="Registered Email Address"
+                                                               placeholder="Email Address"
                                                                value="<?php echo $prefillEmail; ?>"
                                                                required>
                                                         <div class="form-control-position">
                                                             <i class="feather icon-mail"></i>
                                                         </div>
-                                                        <label for="signup-email">Email (as used on online registration platform) *</label>
+                                                        <label for="signup-email">Valid Email Address *</label>
+                                                        <small class="form-text text-muted">An activation email will be forwarded to this address to verify your account.</small>
                                                     </fieldset>
 
                                                     <fieldset class="form-label-group form-group position-relative has-icon-left">
@@ -275,20 +292,6 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
     <!-- BEGIN: Page JS-->
     <script src="assets/js/auth-password-controls.js"></script>
     <!-- END: Page JS-->
-
-    <!--Start of Tawk.to Script-->
-    <!-- <script type="text/javascript">
-    var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
-    (function(){
-    var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
-    s1.async=true;
-    s1.src='https://embed.tawk.to/62d56bd47b967b11799a1c3a/1g88qqejf';
-    s1.charset='UTF-8';
-    s1.setAttribute('crossorigin','*');
-    s0.parentNode.insertBefore(s1,s0);
-    })();
-    </script> -->
-    <!--End of Tawk.to Script-->
 </body>
 <!-- END: Body-->
 

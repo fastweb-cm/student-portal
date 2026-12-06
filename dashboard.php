@@ -31,6 +31,7 @@ $routePermissions = [
     'restricted'     => 'students.restrict',
     'acadtermyear'   => 'system.config',
     'logs'           => 'system.logs',
+    'passtokens'     => 'system.config',
 ];
 
 $requiredPermissions = $routePermissions[$m] ?? 'profile.edit';
@@ -100,6 +101,10 @@ $renderInlineStudentHome = false;
             case 'logs':
                 $title = 'System Logs';
                 $subtitle = 'Audit Logs';
+                break;
+            case 'passtokens':
+                $title = 'Signup Pass Tokens';
+                $subtitle = 'Generate & Print Batch Passes';
                 break;
             default:
                 $title = 'Not Found';
@@ -224,6 +229,13 @@ $menu = [
     ['type' => 'header', 'label' => 'System'],
     ['type' => 'item', 'route' => 'acadtermyear', 'label' => 'Academic Year / Term', 'icon' => 'feather icon-calendar', 'can' => ['system.config']],
     ['type' => 'item', 'route' => 'logs', 'label' => 'System Logs', 'icon' => 'feather icon-activity', 'can' => ['system.logs']],
+    [
+        'type' => 'item',
+        'route' => 'passtokens',
+        'label' => 'Pass Tokens',
+        'icon' => 'feather icon-lock',
+        'can' => ['system.config'],
+    ],
 
     ['type' => 'header', 'label' => 'Account'],
     ['type' => 'item', 'route' => 'profile', 'label' => 'My Profile', 'icon' => 'feather icon-user', 'can' => ['profile.edit']],

@@ -34,8 +34,9 @@ $email = $_SESSION['sessignup']['email'];
 $tel = $_SESSION['sessignup']['tel'];
 $password = (string) ($_POST['password'] ?? '');
 $cpassword = (string) ($_POST['cpassword'] ?? '');
+$passToken = trim((string) ($_POST['pass_token'] ?? ''));
 
-if ($matnum === '' || $email === '' || $tel === '' || $password === '') {
+if ($matnum === '' || $email === '' || $tel === '' || $password === '' || $passToken === '') {
     header('Location: ../signup.php?emsg=' . urlencode('Please fill in all required fields.'));
     exit;
 }
@@ -61,7 +62,7 @@ if (!hash_equals($password, $cpassword)) {
 }
 
 $service = new StudentAccountService($link);
-$result = $service->registerStudent($matnum, $email, $tel, $password);
+$result = $service->registerWithPassToken($matnum, $email, $tel, $password, $passToken);
 
 if (!$result['ok']) {
     $errMsg = (string) ($result['error'] ?? 'Sign up could not be completed.');
