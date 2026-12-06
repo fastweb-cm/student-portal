@@ -5,8 +5,8 @@ if (!($_SESSION['auth']['credential'] > 0)) {
     exit;
 }
 
-include('resultsadmin/model/rcs_config.php');
-include('resultsadmin/model/db.logs.php');
+include_once __DIR__ . '/../config/rcs_config.php';
+include_once __DIR__ . '/../model/db.logs.php';
 
 ?>
 <section id="column-selectors" class="resultslip">
@@ -104,7 +104,7 @@ if ($numrows > 0) {
                                         <td width="2%">
                                         </td>
                                         <td width="50%" valign="top">
-                                            <h3>Hibmat UNIVERSITY INSTITUTE OF BUEA</h3>
+                                            <h3>HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
                                             <p style="margin-left:20px; font-size:0.9em;">
                                             P.O Box 77, BOKOKO, BUEA<br/>
                                             TEL: (237) 3332 24 75 / 3332 25 58 FAX: 3332 25 66<br/><br/>

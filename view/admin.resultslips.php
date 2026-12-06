@@ -346,7 +346,7 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
         <div class="slip-card shadow-sm p-3 p-md-4 mb-3">
             <div class="row align-items-start mb-3">
                 <div class="col-md-7 col-12 mb-3 mb-md-0">
-                    <h4 class="mb-1 font-weight-bold">Hibmat UNIVERSITY INSTITUTE OF BUEA</h4>
+                    <h4 class="mb-1 font-weight-bold">HIBMAT UNIVERSITY INSTITUTE OF BUEA</h4>
                     <p class="text-muted small mb-2">
                         P.O Box 77, BOKOKO, BUEA<br>
                         TEL: (237) 3332 24 75 / 3332 25 58 &bull; FAX: 3332 25 66
