@@ -390,3 +390,5 @@ CREATE TABLE IF NOT EXISTS `tbl_result_slip_verifications` (
     ),
     KEY `idx_rsv_status` (`status`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+DROP TABLE lkup_securityquestions;
