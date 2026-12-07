@@ -127,7 +127,7 @@ if ($stmt) {
                                     <th>Used / Active</th>
                                     <th>Generated</th>
                                     <th>Expires</th>
-                                    <th class="text-right">Print</th>
+                                    <th class="text-right">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -157,15 +157,40 @@ if ($stmt) {
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-right text-nowrap">
-                                                <a
-                                                    href="view/admin.passtokens_pdf.php?batch_id=<?= (int) $b['batchid'] ?>"
-                                                    target="_blank"
-                                                    rel="noopener"
-                                                    class="btn btn-sm btn-outline-primary"
-                                                >
-                                                    <i class="feather icon-printer"></i> A4 PDF
-                                                </a>
-                                            </td>
+    <div class="d-flex flex-column align-items-end" style="gap: 6px;">
+        <a
+            href="view/admin.passtokens_pdf.php?batch_id=<?= (int) $b['batchid'] ?>"
+            target="_blank"
+            rel="noopener"
+            class="btn btn-sm btn-outline-primary mb-0"
+        >
+            <i class="feather icon-printer"></i> A4 PDF
+        </a>
+
+        <?php if ((int) $b['used_count'] === 0): ?>
+            <form
+                action="controller/admin.deletepassbatch.php"
+                method="post"
+                class="m-0"
+                onsubmit="return confirm('Delete batch <?= $e($b['batch_code']) ?> and all <?= (int) $b['total_passes'] ?> unused passes? This cannot be undone.');"
+            >
+                <input type="hidden" name="batch_id" value="<?= (int) $b['batchid'] ?>" />
+                <button type="submit" class="btn btn-sm btn-outline-danger mb-0" title="Delete unused batch">
+                    <i class="feather icon-trash-2"></i> Delete
+                </button>
+            </form>
+        <?php else: ?>
+            <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary mb-0"
+                disabled
+                title="Cannot delete a batch that has used passes"
+            >
+                <i class="feather icon-trash-2"></i> Delete
+            </button>
+        <?php endif; ?>
+    </div>
+</td>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php else: ?>

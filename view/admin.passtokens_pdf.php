@@ -116,6 +116,7 @@ if ($stmtT) {
 }
 
 $e = static fn ($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
+$portalUrl = 'https://portal.hibmat.cm';
 
 $perPage = 24; // 3 columns x 8 rows per A4 sheet
 $pages = array_chunk($tokens, $perPage);
@@ -137,8 +138,9 @@ $html = '<!DOCTYPE html>
     vertical-align: top;
     background: #fff;
   }
-  .ticket-top { font-size: 8px; color: #444; margin-bottom: 3px; }
+  .ticket-top { font-size: 7.8px; color: #444; margin-bottom: 2px; }
   .pass-num { font-weight: bold; color: #000; }
+  .ticket-url { font-size: 7.4px; color: #1a56db; font-weight: bold; margin-bottom: 3px; }
   .token-box {
     font-family: DejaVu Sans Mono, monospace;
     font-size: 10.5px;
@@ -150,7 +152,7 @@ $html = '<!DOCTYPE html>
     border: 1px solid #cfd8e3;
     text-align: center;
   }
-  .ticket-meta { font-size: 7.5px; color: #333; line-height: 1.35; }
+  .ticket-meta { font-size: 7px; color: #333; line-height: 1.3; white-space: nowrap; }
   .page-break { page-break-after: always; }
 </style>
 </head>
@@ -163,6 +165,7 @@ foreach ($pages as $pageIndex => $pageTokens) {
     $pageNum = $pageIndex + 1;
     $html .= '<div class="sheet-header">';
     $html .= '<strong>HIBMAT Portal Signup Passes</strong> &mdash; Batch: <strong>' . $e($batch['batch_code']) . '</strong>';
+    $html .= ' &middot; <span>' . $e($portalUrl) . '</span>';
     if ($batch['notes'] !== '') {
         $html .= ' (' . $e($batch['notes']) . ')';
     }
@@ -185,10 +188,10 @@ foreach ($pages as $pageIndex => $pageTokens) {
 
             $html .= '<td class="ticket-cell">';
             $html .= '<div class="ticket-top"><span class="pass-num">Pass ' . $e($passLabel) . '</span> &middot; ' . $e($batch['batch_code']) . '</div>';
+            $html .= '<div class="ticket-url"><span class="pass-num">Website URL: </span>' . $e($portalUrl) . '</div>';
             $html .= '<div class="token-box">' . $e($t['token_code']) . '</div>';
             $html .= '<div class="ticket-meta">';
-            $html .= 'Generated: <strong>' . $e($tGen) . '</strong><br>';
-            $html .= 'Expires: <strong>' . $e($tExp) . '</strong>';
+            $html .= 'Generated: <strong>' . $e($tGen) . '</strong> &middot; Expires: <strong>' . $e($tExp) . '</strong>';
             $html .= '</div>';
             $html .= '</td>';
         }
