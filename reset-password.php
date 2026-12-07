@@ -45,7 +45,7 @@ if (!in_array($selectedType, ['student', 'staff'], true)) {
     <meta name="author" content="Dr. Achankeng Leke P.">
     <title>Reset Password | HUIB Results Portal</title>
     <link rel="apple-touch-icon" href="app-assets/images/ico/apple-icon-120.png">
-    <link rel="shortcut icon" type="image/x-icon" href="assets/img/huib-logo.jpeg">
+    <link rel="shortcut icon" type="image/x-icon" href="assets/img/huib-logo.png">
     <link href="https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600" rel="stylesheet">
 
     <!-- BEGIN: Vendor CSS-->
@@ -89,7 +89,7 @@ if (!in_array($selectedType, ['student', 'staff'], true)) {
                                 <!-- Left Column -->
                                 <div class="col-lg-6 d-lg-flex d-none flex-column justify-content-center text-center px-2 py-3">
                                     <div>
-                                        <img src="assets/img/huib-logo.jpeg" alt="HUIb Logo" style="max-width: 120px;">
+                                        <img src="assets/img/huib-logo.png" alt="HUIb Logo" style="max-width: 120px;">
                                         <h3 class="mt-1 mb-1">Set New Password</h3>
                                         <p class="mb-2" style="color: #495057;">
                                             Choose a strong new password to regain access to your portal account.

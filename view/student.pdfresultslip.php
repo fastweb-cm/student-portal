@@ -128,11 +128,11 @@ $numrows = ($result instanceof mysqli_result) ? $result->num_rows : 0;
 
 $lastMatnum = trim((string) ($_SESSION['auth']['matnum'] ?? ''));
 
-$logoPath = $projectRoot . '/assets/img/huib-logo.jpeg';
+$logoPath = $projectRoot . '/assets/img/huib-logo.png';
 if (!is_file($logoPath) && is_file($projectRoot . '/HUIb-logo.jpg')) {
     $logoPath = $projectRoot . '/HUIb-logo.jpg';
 }
-$logoSrc = 'assets/img/huib-logo.jpeg';
+$logoSrc = 'assets/img/huib-logo.png';
 if (is_file($logoPath)) {
     $rawLogo = @file_get_contents($logoPath);
     if ($rawLogo !== false && $rawLogo !== '') {

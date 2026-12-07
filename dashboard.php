@@ -295,7 +295,7 @@ foreach ($menu as $item) {
     <meta name="author" content="Dr. Achankeng P.">
     <title><?= $e($subtitle) ?> &bull; <?= $e($displayRole ?: 'Portal') ?> Portal</title>
     <link rel="apple-touch-icon" href="app-assets/images/ico/apple-icon-120.png">
-    <link rel="shortcut icon" type="image/x-icon" href="assets/img/huib-logo.jpeg">
+    <link rel="shortcut icon" type="image/x-icon" href="assets/img/huib-logo.png">
     <link href="https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600" rel="stylesheet">
 
     <!-- BEGIN: Vendor CSS-->
@@ -397,7 +397,7 @@ foreach ($menu as $item) {
             <ul class="nav navbar-nav flex-row">
                 <li class="nav-item mr-auto">
                     <a class="navbar-brand" href="dashboard.php">
-                        <img class="portal-logo" src="assets/img/huib-logo.jpeg" alt="Logo">
+                        <img class="portal-logo" src="assets/img/huib-logo.png" alt="Logo">
                         <h2 class="brand-text mb-0">Results Portal</h2>
                     </a>
                 </li>

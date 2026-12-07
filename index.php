@@ -36,7 +36,7 @@ if ($db) {
     <meta name="author" content="Dr. Achankeng Leke P.">
     <title>Sign In | HUIB Results Portal</title>
     <link rel="apple-touch-icon" href="app-assets/images/ico/apple-icon-120.png">
-    <link rel="shortcut icon" type="image/x-icon" href="assets/img/huib-logo.jpeg">
+    <link rel="shortcut icon" type="image/x-icon" href="assets/img/huib-logo.png">
     <link href="https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600" rel="stylesheet">
 
     <!-- BEGIN: Vendor CSS-->
@@ -77,6 +77,13 @@ if ($db) {
             min-height: 100vh;
             width: 100%;
         }
+        .auth-brand-logo {
+            max-width: 170px;
+            max-height: 170px;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+        }
     </style>
 </head>
 <!-- END: Head-->
@@ -99,7 +106,7 @@ if ($db) {
                             <div class="row m-0">
                                 <!-- Left column -->
                                 <div class="col-lg-6 d-lg-block d-none text-center align-self-center px-1 py-0">
-                                    <img src="assets/img/huib-logo.jpeg" alt="HUIB LOGO">
+                                    <img src="assets/img/huib-logo.png" alt="HUIB LOGO" class="img-fluid auth-brand-logo mx-auto d-block">
                                     <h3 class="mt-1">Academic Results &amp; Records Portal</h3>
                                     <p class="px-2 mb-0" style="color: #495057;">Continuous assessment, examination marks, and official result slips.</p>
                                 </div>

@@ -555,7 +555,7 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
                     <?php if ($qrImgSrc): ?>
                         <img src="<?= $e($qrImgSrc) ?>" alt="Slip QR Code" class="img-fluid" style="max-width: 92px; height: auto;">
                     <?php else: ?>
-                        <img src="assets/img/huib-logo.jpeg" alt="HUIB Logo" class="img-fluid" style="max-width: 96px;">
+                        <img src="assets/img/huib-logo.png" alt="HUIB Logo" class="img-fluid" style="max-width: 96px;">
                     <?php endif; ?>
                 </div>
 

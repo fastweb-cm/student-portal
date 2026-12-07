@@ -19,7 +19,7 @@ if (session_status() === PHP_SESSION_NONE) {
     <meta name="author" content="Dr. Achankeng Leke P.">
     <title>FAQs | HUIB Results Portal</title>
     <link rel="apple-touch-icon" href="app-assets/images/ico/apple-icon-120.png">
-    <link rel="shortcut icon" type="image/x-icon" href="assets/img/huib-logo.jpeg">
+    <link rel="shortcut icon" type="image/x-icon" href="assets/img/huib-logo.png">
     <link href="https://fonts.googleapis.com/css?family=Montserrat:300,400,500,600" rel="stylesheet">
 
     <!-- BEGIN: Vendor CSS-->
@@ -94,7 +94,7 @@ if (session_status() === PHP_SESSION_NONE) {
                         <div class="card mb-2 shadow-sm">
                             <div class="card-body py-1 px-2 d-flex flex-wrap justify-content-between align-items-center">
                                 <a href="index.php" class="d-flex align-items-center text-decoration-none">
-                                    <img src="assets/img/huib-logo.jpeg" alt="HUIb Logo" style="height: 52px;" class="mr-1">
+                                    <img src="assets/img/huib-logo.png" alt="HUIb Logo" style="height: 52px;" class="mr-1">
                                     <div>
                                         <h4 class="mb-0" style="color:blue;">HUIB Results <span style="color:black;">Portal</span></h4>
                                         <small style="color: #495057;">Student Help Center &amp; Frequently Asked Questions</small>

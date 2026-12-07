@@ -285,7 +285,7 @@ if ($numrows > 0) {
 
         $qrCellHtml = $qrImgSrc
             ? '<img src="' . $e($qrImgSrc) . '" alt="Slip QR Code" style="width:92px; height:92px; object-fit:contain;" />'
-            : '<img src="assets/img/huib-logo.jpeg" alt="HUIB Logo" style="width:95px; height:auto; object-fit:contain;" />';
+            : '<img src="assets/img/huib-logo.png" alt="HUIB Logo" style="width:95px; height:auto; object-fit:contain;" />';
 
         echo '
         <table border="0" width="98%" class="gradingframe" style="margin-bottom:8px;">
