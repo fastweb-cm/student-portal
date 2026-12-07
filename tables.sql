@@ -215,3 +215,8 @@ CREATE TABLE `tbl_pass_tokens` (
     KEY `idx_pass_tokens_matnum` (`matnum`),
     CONSTRAINT `fk_pass_tokens_batch` FOREIGN KEY (`batchid`) REFERENCES `tbl_pass_batches` (`batchid`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8;
+
+ALTER TABLE `tbl_uploadstudents`
+DROP COLUMN `regionoforiginid`,
+DROP COLUMN `divisionoforiginid`,
+ADD COLUMN `option` varchar(200) DEFAULT NULL AFTER `faculty`;

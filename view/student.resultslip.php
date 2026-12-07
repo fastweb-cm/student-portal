@@ -340,22 +340,53 @@ if ($numrows > 0) {
                       ';
     }
 } else {
+    $safeMat = isset($link) && $link instanceof mysqli
+        ? $link->real_escape_string((string) $matnum)
+        : addslashes((string) $matnum);
 
-    //check if it is fee issue
-    $sqlfee = "select count(*) as total, reason from tbl_restrictedstudents where matnum='$matnum' AND status='restricted'";
+    $restrictionReason = '';
+    $isRestricted = false;
+
+    $sqlfee = "SELECT reason
+               FROM tbl_restrictedstudents
+               WHERE matnum = '{$safeMat}' AND status = 'restricted'
+               ORDER BY rsid DESC
+               LIMIT 1";
     $resultfee = mysqli_query($link, $sqlfee);
-    $rf = mysqli_fetch_object($resultfee);
-
-    if ($rf->total > 0) {
-        $reason = $rf->reason;
-        echo '<tr><td colspan="8"><p style="color:red;">*** Student Restricted from viewing Results ***<Br/> Reason: <b>' . $reason . '</b></p></td></tr>';
+    if ($resultfee instanceof mysqli_result) {
+        $rf = mysqli_fetch_object($resultfee);
+        mysqli_free_result($resultfee);
+        if ($rf) {
+            $isRestricted = true;
+            $restrictionReason = trim((string) ($rf->reason ?? ''));
+        }
     }
 
-    echo '<tr>
-
-                                                        <td colspan="8">****** No Results Yet *****</td>
-                                                      
-                                                      </tr>';
+    if ($isRestricted) {
+        echo '<div class="py-3 px-2 px-sm-3" style="border-left: 4px solid #ea5455; background: #fff8f8; border-radius: 4px;">
+                <div class="d-flex align-items-start">
+                    <i class="feather icon-lock text-danger mr-2 mt-25" style="font-size: 1.15rem;"></i>
+                    <div>
+                        <div class="font-weight-bold text-dark">Results Viewing Restricted</div>
+                        <div class="small text-muted mt-25">
+                            <strong>Reason:</strong> <span class="text-danger font-weight-bold">'
+                            . htmlspecialchars($restrictionReason !== '' ? $restrictionReason : 'Please contact administration.', ENT_QUOTES, 'UTF-8')
+                            . '</span>
+                        </div>
+                    </div>
+                </div>
+              </div>';
+    } else {
+        echo '<div class="text-center py-4 px-2">
+                <i class="feather icon-inbox text-muted d-block mb-1" style="font-size: 1.6rem;"></i>
+                <div class="font-weight-bold text-dark">No Results Available Yet</div>
+                <div class="small text-muted mt-25">'
+                    . htmlspecialchars((string) $semesterword, ENT_QUOTES, 'UTF-8')
+                    . ' &bull; '
+                    . htmlspecialchars((string) $acadyear, ENT_QUOTES, 'UTF-8')
+                    . '</div>
+              </div>';
+    }
 }
 ?>
 

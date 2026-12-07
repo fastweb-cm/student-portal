@@ -59,7 +59,9 @@ $unmodified = 0;
 $error = [];
 $errorrecord = [];
 
-$expectedCols = 12;
+// Columns: 0=SN/ID, 1=Matricule, 2=Fullnames, 3=Gender, 4=DOB, 5=POB,
+//          6=Programme, 7=Department, 8=Faculty, 9=Option, 10=AdmissionDate
+$expectedCols = 11;
 
 $normalizeDate = static function (string $raw): string {
     $raw = trim(strip_tags($raw));
@@ -71,6 +73,14 @@ $normalizeDate = static function (string $raw): string {
     }
     $ts = strtotime($raw);
     return $ts !== false ? date('Y-m-d', $ts) : $raw;
+};
+
+$sqlDateExpr = static function (string $escapedDate) use ($link): string {
+    $trimmed = trim($escapedDate);
+    if ($trimmed === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed)) {
+        return 'NULL';
+    }
+    return "'" . $link->real_escape_string($trimmed) . "'";
 };
 
 while (($data = fgetcsv($handle, 1000, ',')) !== false) {
@@ -94,15 +104,17 @@ while (($data = fgetcsv($handle, 1000, ',')) !== false) {
 
     $rawMatnum = trim(strip_tags((string) ($data[1] ?? '')));
     $rawFullnames = trim(strip_tags((string) ($data[2] ?? '')));
-    $rawGender = trim(strip_tags((string) ($data[3] ?? '')));
+    $rawGender = strtoupper(trim(strip_tags((string) ($data[3] ?? ''))));
+    if (!in_array($rawGender, ['M', 'F'], true)) {
+        $rawGender = 'F';
+    }
     $rawDob = $normalizeDate((string) ($data[4] ?? ''));
     $rawPob = trim(strip_tags((string) ($data[5] ?? '')));
-    $rawRegionId = trim(strip_tags((string) ($data[6] ?? '')));
-    $rawDivisionId = trim(strip_tags((string) ($data[7] ?? '')));
-    $rawProgramme = trim(strip_tags((string) ($data[8] ?? '')));
-    $rawDepartment = trim(strip_tags((string) ($data[9] ?? '')));
-    $rawFaculty = trim(strip_tags((string) ($data[10] ?? '')));
-    $rawAdmissionDate = $normalizeDate((string) ($data[11] ?? ''));
+    $rawProgramme = trim(strip_tags((string) ($data[6] ?? '')));
+    $rawDepartment = trim(strip_tags((string) ($data[7] ?? '')));
+    $rawFaculty = trim(strip_tags((string) ($data[8] ?? '')));
+    $rawOption = trim(strip_tags((string) ($data[9] ?? '')));
+    $rawAdmissionDate = $normalizeDate((string) ($data[10] ?? ''));
 
     if ($rawMatnum === '' || $rawFullnames === '') {
         $error[] = $data;
@@ -114,19 +126,18 @@ while (($data = fgetcsv($handle, 1000, ',')) !== false) {
     $matnum = $link->real_escape_string($rawMatnum);
     $fullnames = $link->real_escape_string($rawFullnames);
     $gender = $link->real_escape_string($rawGender);
-    $dob = $link->real_escape_string($rawDob);
+    $dobSql = $sqlDateExpr($rawDob);
     $pob = $link->real_escape_string($rawPob);
-    $regionoforiginid = $link->real_escape_string($rawRegionId);
-    $divisionoforiginid = $link->real_escape_string($rawDivisionId);
     $programme = $link->real_escape_string($rawProgramme);
     $department = $link->real_escape_string($rawDepartment);
     $faculty = $link->real_escape_string($rawFaculty);
-    $admissiondate = $link->real_escape_string($rawAdmissionDate);
+    $option = $link->real_escape_string($rawOption);
+    $admissionDateSql = $sqlDateExpr($rawAdmissionDate);
 
     $sqlInsert = "INSERT INTO `tbl_uploadstudents`
-        (`matriculationno`, `fullnames`, `gender`, `dob`, `pob`, `regionoforiginid`, `divisionoforiginid`, `programme`, `department`, `faculty`, `admissiondate`)
+        (`matriculationno`, `fullnames`, `gender`, `dob`, `pob`, `programme`, `department`, `faculty`, `option`, `admissiondate`)
         VALUES
-        ('{$matnum}', '{$fullnames}', '{$gender}', '{$dob}', '{$pob}', '{$regionoforiginid}', '{$divisionoforiginid}', '{$programme}', '{$department}', '{$faculty}', '{$admissiondate}')";
+        ('{$matnum}', '{$fullnames}', '{$gender}', {$dobSql}, '{$pob}', '{$programme}', '{$department}', '{$faculty}', '{$option}', {$admissionDateSql})";
 
     $insertedRow = false;
     try {
@@ -149,14 +160,13 @@ while (($data = fgetcsv($handle, 1000, ',')) !== false) {
             $sqlUpdate = "UPDATE `tbl_uploadstudents`
                 SET `fullnames` = COALESCE(NULLIF('{$fullnames}', ''), `fullnames`),
                     `gender` = COALESCE(NULLIF('{$gender}', ''), `gender`),
-                    `dob` = COALESCE(NULLIF('{$dob}', ''), `dob`),
+                    `dob` = COALESCE({$dobSql}, `dob`),
                     `pob` = COALESCE(NULLIF('{$pob}', ''), `pob`),
-                    `regionoforiginid` = COALESCE(NULLIF('{$regionoforiginid}', ''), `regionoforiginid`),
-                    `divisionoforiginid` = COALESCE(NULLIF('{$divisionoforiginid}', ''), `divisionoforiginid`),
                     `programme` = COALESCE(NULLIF('{$programme}', ''), `programme`),
                     `department` = COALESCE(NULLIF('{$department}', ''), `department`),
                     `faculty` = COALESCE(NULLIF('{$faculty}', ''), `faculty`),
-                    `admissiondate` = COALESCE(NULLIF('{$admissiondate}', ''), `admissiondate`)
+                    `option` = COALESCE(NULLIF('{$option}', ''), `option`),
+                    `admissiondate` = COALESCE({$admissionDateSql}, `admissiondate`)
                 WHERE `matriculationno` = '{$matnum}'";
             $resUp = @$link->query($sqlUpdate);
             if ($resUp !== false) {

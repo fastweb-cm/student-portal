@@ -12,22 +12,26 @@ $ses_school = (string) ($_SESSION['ses_school'] ?? '');
 $ses_department = (string) ($_SESSION['ses_department'] ?? '');
 $ses_program = (string) ($_SESSION['ses_program'] ?? '');
 
-if (!(((int) ($_SESSION['aid'] ?? 0)) > 0)) {
-    header('Location: ../index.php?emsg=' . urlencode('login required'));
-    exit;
+if (!(((int) ($_SESSION['aid'] ?? 0)) > 0) && !(((int) ($_SESSION['auth']['credential'] ?? 0)) > 0)) {
+    if (!headers_sent()) {
+        header('Location: ../index.php?emsg=' . urlencode('login required'));
+        exit;
+    }
+    echo '<div class="alert alert-danger" role="alert">Session expired. Please log in again.</div>';
+    return;
 }
 
 if (!isset($link) || !($link instanceof mysqli)) {
     if (file_exists(__DIR__ . '/../config/rcs_config.php')) {
         include_once __DIR__ . '/../config/rcs_config.php';
-    } elseif (file_exists(__DIR__ . '/model/rcs_config.php')) {
-        include_once __DIR__ . '/model/rcs_config.php';
+    } elseif (file_exists(__DIR__ . '/../model/rcs_config.php')) {
+        include_once __DIR__ . '/../model/rcs_config.php';
     }
 }
 
 $studentcount = 0;
 if (isset($link) && $link instanceof mysqli) {
-    $resSc = @$link->query('SELECT COUNT(*) AS tot FROM tbl_restrictedstudents WHERE matnum IS NOT NULL');
+    $resSc = @$link->query("SELECT COUNT(*) AS tot FROM tbl_restrictedstudents WHERE matnum IS NOT NULL AND status = 'restricted'");
     if ($resSc instanceof mysqli_result) {
         $rsc = $resSc->fetch_object();
         $resSc->free();
@@ -180,13 +184,13 @@ if (isset($link) && $link instanceof mysqli) {
     });
 </script>
 
-<!-- Upload Restricted Students Card -->
+<!-- Restrict Single Student & CSV Upload Card -->
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
             <h4 class="card-title mb-1">Restricted Students from Viewing Results</h4>
             <p class="text-muted small mb-0">
-                Currently: <strong><?= number_format($studentcount) ?></strong> Restricted Student(s)
+                Currently Active: <strong><?= number_format($studentcount) ?></strong> Restricted Student(s)
             </p>
         </div>
         <a href="assets/samples/sample_restrictedstudents.csv" class="btn btn-outline-primary btn-sm" download>
@@ -196,9 +200,57 @@ if (isset($link) && $link instanceof mysqli) {
 
     <div class="card-body">
 
+        <!-- Quick Single-Student Restriction Form -->
+        <div class="border rounded p-3 p-md-4 mb-4 bg-white">
+            <div class="d-flex flex-wrap align-items-center justify-content-between mb-2">
+                <h5 class="mb-0 font-weight-bold text-primary">Restrict Single Student</h5>
+                <span class="badge badge-light border">Quick Entry</span>
+            </div>
+            <p class="text-muted small mb-3">
+                Enter a student's matricule number and reason to restrict result slip viewing immediately.
+            </p>
+
+            <form method="post" action="controller/admin.addrestrictedstudent.php">
+                <div class="form-row align-items-end">
+                    <div class="col-lg-4 col-md-5 col-12 mb-3">
+                        <label for="restrict_matnum" class="font-weight-bold">Matricule Number *</label>
+                        <input
+                            type="text"
+                            class="form-control text-uppercase"
+                            id="restrict_matnum"
+                            name="matnum"
+                            maxlength="20"
+                            placeholder="e.g. 24A01"
+                            required
+                        />
+                    </div>
+
+                    <div class="col-lg-5 col-md-7 col-12 mb-3">
+                        <label for="restrict_reason" class="font-weight-bold">Reason *</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="restrict_reason"
+                            name="reason"
+                            maxlength="200"
+                            placeholder="e.g. Incomplete tuition fees / Library fine"
+                            required
+                        />
+                    </div>
+
+                    <div class="col-lg-3 col-md-12 col-12 mb-3">
+                        <button type="submit" class="btn btn-primary btn-block">
+                            <i class="feather icon-user-x mr-1"></i> Add Restriction
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Bulk CSV Upload Box -->
         <div class="border rounded p-3 p-md-4 mb-3 bg-white">
             <div class="d-flex flex-wrap align-items-center justify-content-between mb-2">
-                <h5 class="mb-0 font-weight-bold text-primary">Use .CSV File Only</h5>
+                <h5 class="mb-0 font-weight-bold text-primary">Bulk Import via .CSV File</h5>
                 <span class="badge badge-secondary text-muted">One file at a time</span>
             </div>
             <p class="text-muted small mb-3">
