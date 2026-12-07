@@ -205,7 +205,7 @@ $enrollmentYears = range($currentYear, $startYear);
                                                     </fieldset>
 
                                                     <div class="row">
-                                                        <div class="col-md-6 col-12">
+                                                        <div class="col-md-5 col-12">
                                                             <div class="form-group">
                                                                 <label for="signup-enroll-year" class="small font-weight-bold mb-25">Year of Enrollment *</label>
                                                                 <select class="form-control"
@@ -220,14 +220,14 @@ $enrollmentYears = range($currentYear, $startYear);
                                                                         $selected = ($prefillEnrollYear === $yrStr || $prefillEnrollYear === $yrSuffix) ? ' selected' : '';
                                                                         ?>
                                                                         <option value="<?php echo $yrStr; ?>"<?php echo $selected; ?>>
-                                                                            <?php echo $yrStr; ?> (<?php echo $yrSuffix; ?>)
+                                                                            <?php echo $yrStr; ?>
                                                                         </option>
                                                                     <?php endforeach; ?>
                                                                 </select>
                                                                 <small class="form-text text-muted">Enrollment year (2013 &ndash; <?php echo $currentYear; ?>).</small>
                                                             </div>
                                                         </div>
-                                                        <div class="col-md-6 col-12">
+                                                        <div class="col-md-7 col-12">
                                                             <div class="form-group">
                                                                 <label for="signup-last-four" class="small font-weight-bold mb-25">Last 4 Digits of Matricule *</label>
                                                                 <input type="text"
@@ -257,21 +257,24 @@ $enrollmentYears = range($currentYear, $startYear);
                                                                         id="signup-gender"
                                                                         required>
                                                                     <option value="">Select Gender</option>
-                                                                    <option value="M"<?php echo $prefillGender === 'M' ? ' selected' : ''; ?>>Male (M)</option>
-                                                                    <option value="F"<?php echo $prefillGender === 'F' ? ' selected' : ''; ?>>Female (F)</option>
+                                                                    <option value="M"<?php echo $prefillGender === 'M' ? ' selected' : ''; ?>>Male</option>
+                                                                    <option value="F"<?php echo $prefillGender === 'F' ? ' selected' : ''; ?>>Female</option>
                                                                 </select>
                                                             </div>
                                                         </div>
                                                         <div class="col-md-4 col-12">
                                                             <div class="form-group">
                                                                 <label for="signup-dob" class="small font-weight-bold mb-25">Date of Birth *</label>
-                                                                <input type="date"
-                                                                       class="form-control"
-                                                                       name="dob"
-                                                                       id="signup-dob"
-                                                                       value="<?php echo $prefillDob; ?>"
-                                                                       max="<?php echo date('Y-m-d'); ?>"
-                                                                       required>
+                                                                <input type="text"
+                                                                    class="form-control"
+                                                                    name="dob"
+                                                                    id="signup-dob"
+                                                                    inputmode="numeric"
+                                                                    placeholder="dd-mm-yyyy"
+                                                                    pattern="\d{2}-\d{2}-\d{4}"
+                                                                    maxlength="10"
+                                                                    value="<?php echo htmlspecialchars((string) ($prefillDob ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                                                    required>
                                                             </div>
                                                         </div>
                                                         <div class="col-md-4 col-12">

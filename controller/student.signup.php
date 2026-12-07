@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $rawEnrollYear = trim((string) ($_POST['enroll_year'] ?? ''));
 $rawLastFour = preg_replace('/\D+/', '', trim((string) ($_POST['last_four'] ?? ''))) ?? '';
 $gender = strtoupper(trim((string) ($_POST['gender'] ?? '')));
-$dob = trim((string) ($_POST['dob'] ?? ''));
+$dobInput = trim((string) ($_POST['dob'] ?? ''));
 $pob = trim((string) ($_POST['pob'] ?? ''));
 $selectedStudentId = (int) ($_POST['selected_student_id'] ?? 0);
 
@@ -43,7 +43,7 @@ $_SESSION['sessignup'] = [
     'email'                => trim((string) ($_POST['email'] ?? '')),
     'tel'                  => trim((string) ($_POST['tel'] ?? '')),
     'gender'               => $gender,
-    'dob'                  => $dob,
+    'dob'                  => $dobInput,
     'pob'                  => $pob,
     'selected_student_id'  => $selectedStudentId > 0 ? $selectedStudentId : 0,
 ];
@@ -58,6 +58,25 @@ $tel = $_SESSION['sessignup']['tel'];
 $password = (string) ($_POST['password'] ?? '');
 $cpassword = (string) ($_POST['cpassword'] ?? '');
 $passToken = $_SESSION['sessignup']['pass_token'];
+
+$todayImmutable = new \DateTimeImmutable('today');
+$dobDate = \DateTimeImmutable::createFromFormat('!d-m-Y', $dobInput);
+
+if (
+    !$dobDate
+    || \DateTimeImmutable::getLastErrors() !== false && (
+        (\DateTimeImmutable::getLastErrors()['warning_count'] ?? 0) > 0
+        || (\DateTimeImmutable::getLastErrors()['error_count'] ?? 0) > 0
+    )
+    || $dobDate->format('d-m-Y') !== $dobInput
+    || $dobDate > $todayImmutable
+) {
+    header('Location: ../signup.php?emsg=' . urlencode('Please enter a valid date of birth in dd-mm-yyyy format.'));
+    exit;
+}
+
+// Normalized for MySQL DATE column and logging
+$dob = $dobDate->format('Y-m-d');
 
 if (
     !$hasEnrollYear
@@ -76,12 +95,6 @@ if (
 
 if (!in_array($gender, ['M', 'F'], true)) {
     header('Location: ../signup.php?emsg=' . urlencode('Please select a valid gender (M or F).'));
-    exit;
-}
-
-$dobDate = \DateTimeImmutable::createFromFormat('Y-m-d', $dob);
-if (!$dobDate || $dobDate->format('Y-m-d') !== $dob || $dob > date('Y-m-d')) {
-    header('Location: ../signup.php?emsg=' . urlencode('Please enter a valid date of birth.'));
     exit;
 }
 
@@ -166,7 +179,7 @@ if ($selectedStudentId > 0) {
     }
 
     if (count($candidates) === 0) {
-        header('Location: ../signup.php?emsg=' . urlencode("No student record found for enrollment year {$enrollYearInt} ({$yy}) ending in {$rawLastFour}."));
+        header('Location: ../signup.php?emsg=' . urlencode("No student record found for enrollment year {$enrollYearInt} ending in {$rawLastFour}."));
         exit;
     }
 
@@ -281,6 +294,6 @@ if (!$mailResult['ok']) {
 
 header(
     'Location: ../index.php?username=' . urlencode($finalMatnum)
-    . '&msg=' . urlencode('Registration successful! Check your email inbox or spam folder to activate your account before signing in.')
+    . '&msg=' . urlencode('Registration successful! Check your email inbox or spam folder to activate your account. Once active, you can sign in using either your matricule (' . $finalMatnum . ') or your email (' . $data['email'] . ').')
 );
 exit;
