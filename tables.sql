@@ -337,14 +337,6 @@ CREATE TABLE `tbl_result_releases` (
     )
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
--- 1) Ensure the permission exists (adjust table/column names if your RBAC tables use prefixes)
-INSERT IGNORE INTO
-    `permissions` (`name`, `description`)
-VALUES (
-        'results.publish',
-        'Publish or unpublish student result slips by academic period and scope'
-    );
-
 -- 1) Insert the permission using `feature` and `slug`
 INSERT IGNORE INTO
     `permissions` (
