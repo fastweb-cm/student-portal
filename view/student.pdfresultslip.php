@@ -26,6 +26,11 @@ if (is_file($releaseHelper)) {
     require_once $releaseHelper;
 }
 
+$verificationController = $projectRoot . '/controller/slip_verification_controller.php';
+if (is_file($verificationController)) {
+    require_once $verificationController;
+}
+
 if (class_exists(\App\Auth\AuthManager::class)) {
     (new \App\Auth\AuthManager(isset($link) && $link instanceof mysqli ? $link : null))->ensureSessionStarted();
 } elseif (session_status() === PHP_SESSION_NONE) {
@@ -213,6 +218,87 @@ if ($numrows > 0 && $result instanceof mysqli_result) {
         $caHeaderLabel = (fmod($ca_on, 1.0) === 0.0) ? (string) (int) $ca_on : (string) $ca_on;
         $examHeaderLabel = (fmod($exam_on, 1.0) === 0.0) ? (string) (int) $exam_on : (string) $exam_on;
 
+        // Pre-compute GPA, digest & QR slip verification before building header HTML
+        $preGradPt = 0.0;
+        $preAttempted = 0.0;
+        $preEarned = 0.0;
+        $preCourses = 0;
+        $digestMarks = [];
+
+        foreach ($marksList as $rm) {
+            $cc = strtoupper(trim((string) ($rm->coursecode ?? '')));
+            $lkCv = 6.0;
+            if ($cc !== '') {
+                $safeCc = $link->real_escape_string($cc);
+                $resCv = @$link->query("SELECT creditvalue FROM lkup_coursetitle WHERE ccode='{$safeCc}' LIMIT 1");
+                if ($resCv instanceof mysqli_result) {
+                    $rCv = $resCv->fetch_object();
+                    $resCv->free();
+                    if ($rCv && isset($rCv->creditvalue) && is_numeric($rCv->creditvalue) && (float) $rCv->creditvalue > 0) {
+                        $lkCv = (float) $rCv->creditvalue;
+                    }
+                }
+            }
+            $mkCv = (isset($rm->creditvalue) && $rm->creditvalue !== null && $rm->creditvalue !== '' && is_numeric($rm->creditvalue) && (float) $rm->creditvalue > 0)
+                ? (float) $rm->creditvalue
+                : null;
+            $cvVal = $mkCv ?? $lkCv;
+            $caVal = (float) ($rm->ca ?? 0);
+            $exVal = (float) ($rm->exam ?? 0);
+            $totVal = $caVal + $exVal;
+            $grInfo = function_exists('slipComputeGradeFromTotal')
+                ? slipComputeGradeFromTotal($totVal)
+                : ['grade' => ($totVal >= 50 ? 'C' : 'F'), 'gradept' => ($totVal >= 50 ? 2.0 : 0.0), 'creditscale' => ($totVal >= 50 ? 1.0 : 0.0)];
+
+            $preGradPt += ($grInfo['gradept'] * $cvVal);
+            $preAttempted += $cvVal;
+            $preEarned += ($cvVal * $grInfo['creditscale']);
+            $preCourses++;
+
+            $digestMarks[] = [
+                'coursecode' => $cc,
+                'ca' => $caVal,
+                'exam' => $exVal,
+                'total' => $totVal,
+                'creditvalue' => $cvVal,
+                'grade' => $grInfo['grade'],
+            ];
+        }
+
+        $preGpa = $preAttempted > 0 ? round($preGradPt / $preAttempted, 2) : 0.0;
+        $qrCellHtml = '<img src="' . $e($logoSrc) . '" style="width:90px; height:auto;" alt="HUIB Logo" />';
+
+        if (function_exists('issueResultSlipVerification') && function_exists('computeSlipMarksDigest') && function_exists('generateQrCodePngBase64')) {
+            $slipIssued = issueResultSlipVerification($link, [
+                'matnum' => $matriculationno,
+                'acadyear' => (string) $acadyear,
+                'semester' => (int) $semester,
+                'faculty' => $faculty,
+                'department' => $department,
+                'programme' => $programme,
+                'gpa' => $preGpa,
+                'credits_attempted' => round($preAttempted, 2),
+                'credits_earned' => round($preEarned, 2),
+                'courses_count' => $preCourses,
+                'marks_digest' => computeSlipMarksDigest($digestMarks),
+                'issued_by_type' => ((int) ($_SESSION['aid'] ?? 0) > 0) ? 'admin' : 'student',
+                'issued_by_id' => (string) ($_SESSION['aid'] ?? $_SESSION['auth']['matnum'] ?? $_SESSION['matnum'] ?? ''),
+            ]);
+
+            $slipCode = (string) ($slipIssued['verification_code'] ?? '');
+            $slipVerifyUrl = (string) ($slipIssued['verify_url'] ?? (function_exists('buildSlipVerificationUrl') ? buildSlipVerificationUrl($slipCode) : ''));
+            $qrImgSrc = $slipCode !== '' ? generateQrCodePngBase64($slipCode, 128) : null;
+
+            if ($qrImgSrc) {
+                $qrCellHtml = '<img src="' . $e($qrImgSrc) . '" style="width:88px; height:88px;" alt="Slip QR Code" />'
+                    . '<div style="font-size:0.75em; margin-top:2px; word-break:break-all;">'
+                    . ($slipVerifyUrl !== ''
+                        ? '<a href="' . $e($slipVerifyUrl) . '" style="color:#0f172a; text-decoration:none;">' . $e($slipCode) . '</a>'
+                        : $e($slipCode))
+                    . '</div>';
+            }
+        }
+
         $htmlslip .= '<table border="0" width="100%" class="gradingframe" style="table-layout:fixed; border-collapse:collapse; margin-bottom:6px;">
             <tr>
                 <td width="52%" valign="top">
@@ -226,7 +312,7 @@ if ($numrows > 0 && $result instanceof mysqli_result) {
                     </p>
                 </td>
                 <td width="14%" valign="middle" align="center">
-                    <img src="' . $e($logoSrc) . '" style="width:90px; height:auto;" alt="HUIB Logo" />
+                    ' . $qrCellHtml . '
                 </td>
                 <td width="34%" valign="top" align="right" style="padding-right:0;">
                     <table style="border-collapse:collapse; font-size:0.8em; margin-left:auto; margin-right:0;" border="1" cellpadding="3">

@@ -365,3 +365,36 @@ SELECT 4, `id`
 FROM `permissions`
 WHERE
     `slug` = 'results.publish';
+
+CREATE TABLE IF NOT EXISTS `tbl_result_slip_verifications` (
+    `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+    `verification_code` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
+    `matnum` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+    `acadyear` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+    `semester` tinyint unsigned NOT NULL,
+    `faculty` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+    `department` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+    `programme` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+    `gpa` decimal(4, 2) NOT NULL DEFAULT 0.00,
+    `credits_attempted` decimal(6, 2) NOT NULL DEFAULT 0.00,
+    `credits_earned` decimal(6, 2) NOT NULL DEFAULT 0.00,
+    `courses_count` int unsigned NOT NULL DEFAULT 0,
+    `marks_digest` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+    `payload` text COLLATE utf8mb4_unicode_ci NOT NULL,
+    `signature` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+    `status` enum('active', 'revoked') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
+    `revoked_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+    `issued_by_type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'system',
+    `issued_by_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+    `issued_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `verified_count` int unsigned NOT NULL DEFAULT 0,
+    `last_verified_at` timestamp NULL DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_rsv_verification_code` (`verification_code`),
+    KEY `idx_rsv_student_period` (
+        `matnum`,
+        `acadyear`,
+        `semester`
+    ),
+    KEY `idx_rsv_status` (`status`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

@@ -8,6 +8,7 @@ if (!($_SESSION['auth']['credential'] > 0)) {
 include_once __DIR__ . '/../config/rcs_config.php';
 include_once __DIR__ . '/../model/db.logs.php';
 require_once __DIR__ . '/../model/result_release.php';
+require_once __DIR__ . '/../controller/slip_verification_controller.php';
 
 $e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
 
@@ -215,11 +216,82 @@ if ($numrows > 0) {
         $caHeaderLabel = (fmod($ca_on, 1.0) === 0.0) ? (string) (int) $ca_on : (string) $ca_on;
         $examHeaderLabel = (fmod($exam_on, 1.0) === 0.0) ? (string) (int) $exam_on : (string) $exam_on;
 
+        // Pre-compute GPA, digest, and slip verification record before echoing header
+        $preGradPt = 0.0;
+        $preAttempted = 0.0;
+        $preEarned = 0.0;
+        $preCourses = 0;
+        $digestMarks = [];
+
+        foreach ($marksList as $rm) {
+            $cc = strtoupper(trim((string) ($rm->coursecode ?? '')));
+            $lkCv = 6.0;
+            if ($cc !== '') {
+                $safeCc = $link->real_escape_string($cc);
+                $resCv = @$link->query("SELECT creditvalue FROM lkup_coursetitle WHERE ccode='{$safeCc}' LIMIT 1");
+                if ($resCv instanceof mysqli_result) {
+                    $rCv = $resCv->fetch_object();
+                    $resCv->free();
+                    if ($rCv && isset($rCv->creditvalue) && is_numeric($rCv->creditvalue) && (float) $rCv->creditvalue > 0) {
+                        $lkCv = (float) $rCv->creditvalue;
+                    }
+                }
+            }
+            $mkCv = (isset($rm->creditvalue) && $rm->creditvalue !== null && $rm->creditvalue !== '' && is_numeric($rm->creditvalue) && (float) $rm->creditvalue > 0)
+                ? (float) $rm->creditvalue
+                : null;
+            $cvVal = $mkCv ?? $lkCv;
+            $caVal = (float) ($rm->ca ?? 0);
+            $exVal = (float) ($rm->exam ?? 0);
+            $totVal = $caVal + $exVal;
+            $grInfo = slipComputeGradeFromTotal($totVal);
+
+            $preGradPt += ($grInfo['gradept'] * $cvVal);
+            $preAttempted += $cvVal;
+            $preEarned += ($cvVal * $grInfo['creditscale']);
+            $preCourses++;
+
+            $digestMarks[] = [
+                'coursecode' => $cc,
+                'ca' => $caVal,
+                'exam' => $exVal,
+                'total' => $totVal,
+                'creditvalue' => $cvVal,
+                'grade' => $grInfo['grade'],
+            ];
+        }
+
+        $preGpa = $preAttempted > 0 ? round($preGradPt / $preAttempted, 2) : 0.0;
+
+        $slipIssued = issueResultSlipVerification($link, [
+            'matnum' => $matriculationno,
+            'acadyear' => (string) $acadyear,
+            'semester' => (int) $semester,
+            'faculty' => $faculty,
+            'department' => $department,
+            'programme' => $programme,
+            'gpa' => $preGpa,
+            'credits_attempted' => round($preAttempted, 2),
+            'credits_earned' => round($preEarned, 2),
+            'courses_count' => $preCourses,
+            'marks_digest' => computeSlipMarksDigest($digestMarks),
+            'issued_by_type' => ((int) ($_SESSION['aid'] ?? 0) > 0) ? 'admin' : 'student',
+            'issued_by_id' => (string) ($_SESSION['aid'] ?? $_SESSION['auth']['matnum'] ?? $_SESSION['matnum'] ?? ''),
+        ]);
+
+        $slipCode = (string) ($slipIssued['verification_code'] ?? '');
+        $slipVerifyUrl = (string) ($slipIssued['verify_url'] ?? buildSlipVerificationUrl($slipCode));
+        $qrImgSrc = $slipCode !== '' ? generateQrCodePngBase64($slipCode, 128) : null;
+
+        $qrCellHtml = $qrImgSrc
+            ? '<img src="' . $e($qrImgSrc) . '" alt="Slip QR Code" style="width:92px; height:92px; object-fit:contain;" />'
+            : '<img src="assets/img/huib-logo.jpeg" alt="HUIB Logo" style="width:95px; height:auto; object-fit:contain;" />';
+
         echo '
         <table border="0" width="98%" class="gradingframe" style="margin-bottom:8px;">
             <tr>
                 <td width="2%"></td>
-                <td width="50%" valign="top">
+                <td width="48%" valign="top">
                     <h3 style="margin-bottom:4px;">HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
                     <p style="margin-left:0; font-size:0.9em; line-height:1.45; margin-bottom:0;">
                         P.O Box 77, BOKOKO, BUEA<br/>
@@ -229,10 +301,10 @@ if ($numrows > 0) {
                         ' . $e($semesterword) . '
                     </p>
                 </td>
-                <td width="10%" valign="middle" align="center">
-                    <img src="assets/img/huib-logo.jpeg" alt="HUIB Logo" style="width:95px; height:auto; object-fit:contain;" />
+                <td width="14%" valign="middle" align="center">
+                    ' . $qrCellHtml . '
                 </td>
-                <td align="right" width="38%" valign="top">
+                <td align="right" width="36%" valign="top">
                     <table style="border-collapse:collapse; font-size:0.8em;" border="1" cellpadding="3">
                         <tbody>
                             <tr>

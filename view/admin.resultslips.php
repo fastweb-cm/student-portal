@@ -20,6 +20,7 @@ if (!isset($link) || !($link instanceof mysqli)) {
     include_once __DIR__ . '/../config/rcs_config.php';
 }
 require_once __DIR__ . '/../model/result_release.php';
+require_once __DIR__ . '/../controller/slip_verification_controller.php';
 
 $ses_school = trim((string) ($_SESSION['ses_school'] ?? ''));
 $ses_department = trim((string) ($_SESSION['ses_department'] ?? ''));
@@ -447,7 +448,80 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
             ? resolveResultRelease($link, $acadyear, (int) $semester, $faculty, $department, $programme)
             : ['published' => false, 'release' => null];
         $isPublishedForStudent = (bool) ($releaseInfo['published'] ?? false);
+
+        $preGradPt = 0.0;
+        $preAttempted = 0.0;
+        $preEarned = 0.0;
+        $preCourses = 0;
+        $digestMarks = [];
+
+        foreach ($marksRows as $rm) {
+            $cc = strtoupper(trim((string) ($rm->coursecode ?? '')));
+            $lkCv = 6.0;
+            if (isset($link) && $link instanceof mysqli && $cc !== '') {
+                $safeCc = $link->real_escape_string($cc);
+                $resCv = @$link->query("SELECT creditvalue FROM lkup_coursetitle WHERE ccode = '{$safeCc}' LIMIT 1");
+                if ($resCv instanceof mysqli_result) {
+                    $rCv = $resCv->fetch_object();
+                    $resCv->free();
+                    if ($rCv && isset($rCv->creditvalue) && is_numeric($rCv->creditvalue) && (float) $rCv->creditvalue > 0) {
+                        $lkCv = (float) $rCv->creditvalue;
+                    }
+                }
+            }
+            $mkCv = (isset($rm->creditvalue) && $rm->creditvalue !== null && $rm->creditvalue !== '' && is_numeric($rm->creditvalue) && (float) $rm->creditvalue > 0)
+                ? (float) $rm->creditvalue
+                : null;
+            $cvVal = $mkCv ?? $lkCv;
+            $caVal = (float) ($rm->ca ?? 0);
+            $exVal = (float) ($rm->exam ?? 0);
+            $totVal = $caVal + $exVal;
+            $grInfo = slipComputeGradeFromTotal($totVal);
+
+            $preGradPt += ($grInfo['gradept'] * $cvVal);
+            $preAttempted += $cvVal;
+            $preEarned += ($cvVal * $grInfo['creditscale']);
+            $preCourses++;
+
+            $digestMarks[] = [
+                'coursecode' => $cc,
+                'ca' => $caVal,
+                'exam' => $exVal,
+                'total' => $totVal,
+                'creditvalue' => $cvVal,
+                'grade' => $grInfo['grade'],
+            ];
+        }
+
+        $preGpa = $preAttempted > 0 ? round($preGradPt / $preAttempted, 2) : 0.0;
+        $qrImgSrc = null;
+        $slipCode = '';
+        $slipVerifyUrl = '';
+
+        if (isset($link) && $link instanceof mysqli && $matriculationno !== '' && $acadyear !== '') {
+            $slipIssued = issueResultSlipVerification($link, [
+                'matnum' => $matriculationno,
+                'acadyear' => $acadyear,
+                'semester' => (int) $semester,
+                'faculty' => $faculty,
+                'department' => $department,
+                'programme' => $programme,
+                'gpa' => $preGpa,
+                'credits_attempted' => round($preAttempted, 2),
+                'credits_earned' => round($preEarned, 2),
+                'courses_count' => $preCourses,
+                'marks_digest' => computeSlipMarksDigest($digestMarks),
+                'issued_by_type' => 'admin',
+                'issued_by_id' => (string) ($_SESSION['aid'] ?? ''),
+            ]);
+
+            $slipCode = (string) ($slipIssued['verification_code'] ?? '');
+            $slipVerifyUrl = (string) ($slipIssued['verify_url'] ?? buildSlipVerificationUrl($slipCode));
+            $qrImgSrc = $slipCode !== '' ? generateQrCodePngBase64($slipCode, 128) : null;
+        }
         ?>
+
+        
 
         <div class="slip-card shadow-sm p-3 p-md-4 mb-3">
             <div class="d-flex flex-wrap align-items-center justify-content-between mb-2 pb-2 border-bottom small no-print">
@@ -478,7 +552,11 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
                 </div>
 
                 <div class="col-md-2 col-6 text-center mb-3 mb-md-0">
-                    <img src="assets/img/huib-logo.jpeg" alt="HUIB Logo" class="img-fluid" style="max-width: 96px;">
+                    <?php if ($qrImgSrc): ?>
+                        <img src="<?= $e($qrImgSrc) ?>" alt="Slip QR Code" class="img-fluid" style="max-width: 92px; height: auto;">
+                    <?php else: ?>
+                        <img src="assets/img/huib-logo.jpeg" alt="HUIB Logo" class="img-fluid" style="max-width: 96px;">
+                    <?php endif; ?>
                 </div>
 
                 <div class="col-md-3 col-6">
