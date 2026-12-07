@@ -25,11 +25,28 @@ if ($db) {
     session_start();
 }
 
+$e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
+
 $sessignup = is_array($_SESSION['sessignup'] ?? null) ? $_SESSION['sessignup'] : [];
-$prefillPassToken = htmlspecialchars((string) ($sessignup['pass_token'] ?? ''), ENT_QUOTES, 'UTF-8');
-$prefillMatnum = htmlspecialchars((string) ($sessignup['matnum'] ?? ''), ENT_QUOTES, 'UTF-8');
-$prefillEmail = htmlspecialchars((string) ($sessignup['email'] ?? ''), ENT_QUOTES, 'UTF-8');
-$prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, 'UTF-8');
+$prefillPassToken = $e($sessignup['pass_token'] ?? '');
+$prefillEnrollYear = (string) ($sessignup['enroll_year'] ?? '');
+$prefillLastFour = $e($sessignup['last_four'] ?? '');
+$prefillMatnum = $e($sessignup['matnum'] ?? '');
+$prefillEmail = $e($sessignup['email'] ?? '');
+$prefillTel = $e($sessignup['tel'] ?? '');
+$prefillGender = strtoupper(trim((string) ($sessignup['gender'] ?? '')));
+$prefillDob = $e($sessignup['dob'] ?? '');
+$prefillPob = $e($sessignup['pob'] ?? '');
+$prefillSelectedId = (int) ($sessignup['selected_student_id'] ?? 0);
+
+$candidates = (isset($_GET['pick_student']) && is_array($_SESSION['signup_candidates'] ?? null))
+    ? $_SESSION['signup_candidates']
+    : [];
+$showDuplicateModal = count($candidates) > 1;
+
+$startYear = 2013;
+$currentYear = (int) date('Y');
+$enrollmentYears = range($currentYear, $startYear);
 ?>
 <!DOCTYPE html>
 <html class="loading" lang="en" data-textdirection="ltr">
@@ -68,6 +85,18 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
     <!-- BEGIN: Custom CSS-->
     <link rel="stylesheet" type="text/css" href="assets/css/style.css">
     <!-- END: Custom CSS-->
+
+    <style>
+        .signup-bg-wrap {
+            min-height: 100vh;
+            width: 100%;
+            background-image: url('assets/campus.jpg');
+            background-size: cover;
+            background-position: center center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+        }
+    </style>
 </head>
 <!-- END: Head-->
 
@@ -81,8 +110,8 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
         <div class="content-wrapper">
             <div class="content-header row"></div>
             <div class="content-body">
-                <section class="row flexbox-container" style="background-image:url('assets/campus.jpg'); background-size:cover; background-position:center;">
-                    <div class="col-xl-9 col-lg-10 col-11 d-flex justify-content-center my-2">
+                <section class="row flexbox-container signup-bg-wrap m-0 align-items-center">
+                    <div class="col-xl-9 col-lg-10 col-11 mx-auto my-3">
                         <div class="card bg-authentication rounded-0 mb-0 w-100">
                             <div class="row m-0">
                                 <!-- Left Guidance Column -->
@@ -101,7 +130,8 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
                                         </h6>
                                         <ul class="pl-1 mb-0 small" style="color: #343a40; line-height: 1.55;">
                                             <li class="mb-50">Enter a valid, unused <strong>Pass Token</strong> from your issued pass slip and check its expiry date.</li>
-                                            <li class="mb-50">Watch out for digit <strong>0</strong> vs. letter <strong>O</strong> in your matricule number.</li>
+                                            <li class="mb-50">Select your <strong>Year of Enrollment</strong> and enter the <strong>last 4 digits</strong> of your matricule (for example, <code>2021</code> + <code>3530</code>).</li>
+                                            <li class="mb-50">Provide your <strong>Gender</strong>, <strong>Date of Birth</strong>, and <strong>Place of Birth</strong> to complete your student record.</li>
                                             <li>Enter a valid email address you can access—your account activation link will be sent there.</li>
                                         </ul>
                                     </div>
@@ -123,7 +153,7 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
                                                     <img src="assets/img/huib-logo.jpeg" alt="HUIb" class="d-lg-none" style="height: 36px;">
                                                 </div>
                                                 <p class="small mb-0 mt-50" style="color: #495057;">
-                                                    Enter your pass token and student details below to create your account.
+                                                    Enter your pass token, matricule details, and biodata below to create your account.
                                                 </p>
                                                 <hr class="mb-0" />
                                             </div>
@@ -133,15 +163,17 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
                                             <div class="card-body pt-1">
                                                 <?php
                                                 if (isset($_GET['emsg']) && $_GET['emsg'] !== '') {
-                                                    $safeEmsg = htmlspecialchars((string)$_GET['emsg'], ENT_QUOTES, 'UTF-8');
-                                                    echo '<div class="alert alert-danger mb-1" role="alert"><strong>' . $safeEmsg . '</strong></div>';
+                                                    echo '<div class="alert alert-danger mb-1" role="alert"><strong>' . $e($_GET['emsg']) . '</strong></div>';
                                                 } elseif (isset($_GET['msg']) && $_GET['msg'] !== '') {
-                                                    $safeMsg = htmlspecialchars((string)$_GET['msg'], ENT_QUOTES, 'UTF-8');
-                                                    echo '<div class="alert alert-success mb-1" role="alert"><strong>' . $safeMsg . '</strong></div>';
+                                                    echo '<div class="alert alert-success mb-1" role="alert"><strong>' . $e($_GET['msg']) . '</strong></div>';
+                                                } elseif ($showDuplicateModal) {
+                                                    echo '<div class="alert alert-warning mb-1" role="alert">Multiple legacy records matched that enrollment year and last 4 digits. Please select your record in the confirmation window.</div>';
                                                 }
 ?>
 
                                                 <form action="controller/student.signup.php" method="post">
+                                                    <input type="hidden" name="selected_student_id" id="signup-selected-student-id" value="<?php echo $prefillSelectedId; ?>">
+
                                                     <fieldset class="form-label-group form-group position-relative has-icon-left">
                                                         <input type="text"
                                                                class="form-control text-uppercase"
@@ -157,19 +189,90 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
                                                         <label for="signup-pass-token">Pass Token *</label>
                                                     </fieldset>
 
-                                                    <fieldset class="form-label-group form-group position-relative has-icon-left">
-                                                        <input type="text"
-                                                               class="form-control"
-                                                               name="matnum"
-                                                               id="signup-matnum"
-                                                               placeholder="Matricule Number"
-                                                               value="<?php echo $prefillMatnum; ?>"
-                                                               required>
-                                                        <div class="form-control-position">
-                                                            <i class="feather icon-hash"></i>
+                                                    <div class="row">
+                                                        <div class="col-md-6 col-12">
+                                                            <div class="form-group">
+                                                                <label for="signup-enroll-year" class="small font-weight-bold mb-25">Year of Enrollment *</label>
+                                                                <select class="form-control"
+                                                                        name="enroll_year"
+                                                                        id="signup-enroll-year"
+                                                                        required>
+                                                                    <option value="">Select Enrollment Year</option>
+                                                                    <?php foreach ($enrollmentYears as $yr): ?>
+                                                                        <?php
+                        $yrStr = (string) $yr;
+                                                                        $yrSuffix = sprintf('%02d', $yr % 100);
+                                                                        $selected = ($prefillEnrollYear === $yrStr || $prefillEnrollYear === $yrSuffix) ? ' selected' : '';
+                                                                        ?>
+                                                                        <option value="<?php echo $yrStr; ?>"<?php echo $selected; ?>>
+                                                                            <?php echo $yrStr; ?> (<?php echo $yrSuffix; ?>)
+                                                                        </option>
+                                                                    <?php endforeach; ?>
+                                                                </select>
+                                                                <small class="form-text text-muted">Enrollment year (2013 &ndash; <?php echo $currentYear; ?>).</small>
+                                                            </div>
                                                         </div>
-                                                        <label for="signup-matnum">Matricule Number *</label>
-                                                    </fieldset>
+                                                        <div class="col-md-6 col-12">
+                                                            <div class="form-group">
+                                                                <label for="signup-last-four" class="small font-weight-bold mb-25">Last 4 Digits of Matricule *</label>
+                                                                <input type="text"
+                                                                       class="form-control"
+                                                                       name="last_four"
+                                                                       id="signup-last-four"
+                                                                       placeholder="e.g. 3530"
+                                                                       value="<?php echo $prefillLastFour; ?>"
+                                                                       inputmode="numeric"
+                                                                       pattern="\d{4}"
+                                                                       maxlength="4"
+                                                                       autocomplete="off"
+                                                                       required>
+                                                                <small class="form-text text-muted">Last 4 digits (e.g. <code>3530</code>).</small>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <input type="hidden" name="matnum" id="signup-matnum" value="<?php echo $prefillMatnum; ?>">
+
+                                                    <div class="row">
+                                                        <div class="col-md-4 col-12">
+                                                            <div class="form-group">
+                                                                <label for="signup-gender" class="small font-weight-bold mb-25">Gender *</label>
+                                                                <select class="form-control"
+                                                                        name="gender"
+                                                                        id="signup-gender"
+                                                                        required>
+                                                                    <option value="">Select Gender</option>
+                                                                    <option value="M"<?php echo $prefillGender === 'M' ? ' selected' : ''; ?>>Male (M)</option>
+                                                                    <option value="F"<?php echo $prefillGender === 'F' ? ' selected' : ''; ?>>Female (F)</option>
+                                                                </select>
+                                                            </div>
+                                                        </div>
+                                                        <div class="col-md-4 col-12">
+                                                            <div class="form-group">
+                                                                <label for="signup-dob" class="small font-weight-bold mb-25">Date of Birth *</label>
+                                                                <input type="date"
+                                                                       class="form-control"
+                                                                       name="dob"
+                                                                       id="signup-dob"
+                                                                       value="<?php echo $prefillDob; ?>"
+                                                                       max="<?php echo date('Y-m-d'); ?>"
+                                                                       required>
+                                                            </div>
+                                                        </div>
+                                                        <div class="col-md-4 col-12">
+                                                            <div class="form-group">
+                                                                <label for="signup-pob" class="small font-weight-bold mb-25">Place of Birth *</label>
+                                                                <input type="text"
+                                                                       class="form-control"
+                                                                       name="pob"
+                                                                       id="signup-pob"
+                                                                       placeholder="e.g. Buea"
+                                                                       value="<?php echo $prefillPob; ?>"
+                                                                       maxlength="200"
+                                                                       required>
+                                                            </div>
+                                                        </div>
+                                                    </div>
 
                                                     <fieldset class="form-label-group form-group position-relative has-icon-left">
                                                         <input type="email"
@@ -279,6 +382,151 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
     </div>
     <!-- END: Content-->
 
+    <?php if ($showDuplicateModal): ?>
+    <!-- Legacy Matricule Disambiguation Modal -->
+    <div class="modal fade" id="duplicateStudentModal" tabindex="-1" role="dialog" aria-labelledby="duplicateStudentModalLabel" aria-hidden="true" data-backdrop="static" data-keyboard="false">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+            <div class="modal-content">
+                <form action="controller/student.signup.php" method="post" id="modalDuplicateForm">
+                    <div class="modal-header bg-light">
+                        <h5 class="modal-title font-weight-bold" id="duplicateStudentModalLabel">
+                            Confirm Your Student Record
+                        </h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-info small mb-2" role="alert">
+                            <strong>Legacy System Error:</strong> More than one matricule matches your enrollment year and last 4 digits. Please select your programme and matricule prefix below to confirm your record.
+                        </div>
+
+                        <input type="hidden" name="pass_token" value="<?php echo $prefillPassToken; ?>">
+                        <input type="hidden" name="enroll_year" value="<?php echo $e($prefillEnrollYear); ?>">
+                        <input type="hidden" name="last_four" value="<?php echo $prefillLastFour; ?>">
+                        <input type="hidden" name="matnum" value="<?php echo $prefillMatnum; ?>">
+                        <input type="hidden" name="gender" value="<?php echo $e($prefillGender); ?>">
+                        <input type="hidden" name="dob" value="<?php echo $prefillDob; ?>">
+                        <input type="hidden" name="pob" value="<?php echo $e($prefillPob); ?>">
+                        <input type="hidden" name="email" value="<?php echo $prefillEmail; ?>">
+                        <input type="hidden" name="tel" value="<?php echo $prefillTel; ?>">
+
+                        <?php
+$maskStudentName = static function (string $name): string {
+    $name = trim(preg_replace('/\s+/', ' ', $name) ?? '');
+    if ($name === '') {
+        return 'S******';
+    }
+    $parts = explode(' ', $name);
+    $maskedParts = [];
+    foreach ($parts as $part) {
+        if ($part === '') {
+            continue;
+        }
+        $firstChars = mb_substr($part, 0, 3, 'UTF-8');
+        $maskedParts[] = $firstChars . '***';
+    }
+    return implode(' ', $maskedParts);
+};
+        ?>
+
+                        <div class="list-group mb-2">
+                            <?php foreach ($candidates as $idx => $cand): ?>
+    <?php
+            $cId = (int) ($cand['studentid'] ?? 0);
+                                $rawMat = trim((string) ($cand['matriculationno'] ?? ''));
+                                $maskedMat = preg_replace('/\d{4}$/', '****', $rawMat) ?: '****';
+                                $maskedName = $maskStudentName((string) ($cand['fullnames'] ?? ''));
+                                $cProg = $e($cand['programme'] ?? '');
+                                $cDept = $e($cand['department'] ?? '');
+                                $cOpt = trim((string) ($cand['option'] ?? ''));
+                                ?>
+    <label class="list-group-item list-group-item-action d-flex align-items-start mb-0 cursor-pointer">
+        <input type="radio"
+               name="selected_student_id"
+               value="<?php echo $cId; ?>"
+               class="mt-1 mr-1"
+               <?php echo ($idx === 0) ? 'checked' : ''; ?>
+               required>
+        <div class="w-100 small">
+            <div class="d-flex justify-content-between align-items-center">
+                <strong class="text-dark"><?php echo $e($maskedName); ?></strong>
+                <span class="badge badge-primary"><?php echo $e($maskedMat); ?></span>
+            </div>
+            <div class="text-muted mt-25">
+                <strong>Programme:</strong> <?php echo $cProg !== '' ? $cProg : 'N/A'; ?>
+                <?php if ($cDept !== ''): ?> &bull; <strong>Dept:</strong> <?php echo $cDept; ?><?php endif; ?>
+            </div>
+            <?php if ($cOpt !== ''): ?>
+                <div class="text-muted"><strong>Option:</strong> <?php echo $e($cOpt); ?></div>
+            <?php endif; ?>
+        </div>
+    </label>
+<?php endforeach; ?>
+                        </div>
+
+                        <div class="row mt-2">
+    <div class="col-md-6 col-12">
+        <fieldset class="form-label-group form-group position-relative has-icon-left mb-1">
+            <input type="password"
+                   class="form-control pr-3"
+                   id="modal-password"
+                   name="password"
+                   placeholder="Re-enter Password"
+                   minlength="6"
+                   required>
+            <div class="form-control-position">
+                <i class="feather icon-lock"></i>
+            </div>
+            <button type="button"
+                    class="password-toggle-icon"
+                    data-toggle="password"
+                    data-target="#modal-password"
+                    aria-label="Show password"
+                    aria-pressed="false">
+                <i class="feather icon-eye"></i>
+            </button>
+            <label for="modal-password">Re-enter Password *</label>
+        </fieldset>
+    </div>
+    <div class="col-md-6 col-12">
+        <fieldset class="form-label-group form-group position-relative has-icon-left mb-1">
+            <input type="password"
+                   class="form-control pr-3"
+                   id="modal-cpassword"
+                   name="cpassword"
+                   placeholder="Confirm Password"
+                   data-password-match="#modal-password"
+                   data-password-feedback="#modal-password-match-msg"
+                   minlength="6"
+                   required>
+            <div class="form-control-position">
+                <i class="feather icon-lock"></i>
+            </div>
+            <button type="button"
+                    class="password-toggle-icon"
+                    data-toggle="password"
+                    data-target="#modal-cpassword"
+                    aria-label="Show password"
+                    aria-pressed="false">
+                <i class="feather icon-eye"></i>
+            </button>
+            <label for="modal-cpassword">Confirm Password *</label>
+            <small id="modal-password-match-msg" class="d-block small" aria-live="polite"></small>
+        </fieldset>
+    </div>
+</div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-dismiss="modal">Back to Form</button>
+                        <button type="submit" class="btn btn-primary btn-sm">Confirm Record &amp; Complete Sign Up</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
+
     <!-- BEGIN: Vendor JS-->
     <script src="app-assets/vendors/js/vendors.min.js"></script>
     <!-- BEGIN Vendor JS-->
@@ -291,6 +539,53 @@ $prefillTel = htmlspecialchars((string) ($sessignup['tel'] ?? ''), ENT_QUOTES, '
 
     <!-- BEGIN: Page JS-->
     <script src="assets/js/auth-password-controls.js"></script>
+    <script>
+        (function () {
+            var yearSelect = document.getElementById('signup-enroll-year');
+            var lastFourInput = document.getElementById('signup-last-four');
+            var matnumHidden = document.getElementById('signup-matnum');
+            var selectedIdHidden = document.getElementById('signup-selected-student-id');
+
+            function syncMatnumPreview() {
+                if (!yearSelect || !lastFourInput || !matnumHidden) {
+                    return;
+                }
+                lastFourInput.value = lastFourInput.value.replace(/\D+/g, '').slice(0, 4);
+                var yr = parseInt(yearSelect.value, 10);
+                var digits = lastFourInput.value;
+                if (!isNaN(yr) && digits.length === 4) {
+                    var yy = String(yr % 100).padStart(2, '0');
+                    matnumHidden.value = yy + '-' + digits;
+                } else {
+                    matnumHidden.value = digits;
+                }
+            }
+
+            if (yearSelect) {
+                yearSelect.addEventListener('change', function () {
+                    if (selectedIdHidden) {
+                        selectedIdHidden.value = '0';
+                    }
+                    syncMatnumPreview();
+                });
+            }
+            if (lastFourInput) {
+                lastFourInput.addEventListener('input', function () {
+                    if (selectedIdHidden) {
+                        selectedIdHidden.value = '0';
+                    }
+                    syncMatnumPreview();
+                });
+            }
+            syncMatnumPreview();
+
+            <?php if ($showDuplicateModal): ?>
+            if (window.jQuery && typeof window.jQuery.fn.modal === 'function') {
+                window.jQuery('#duplicateStudentModal').modal('show');
+            }
+            <?php endif; ?>
+        })();
+    </script>
     <!-- END: Page JS-->
 </body>
 <!-- END: Body-->

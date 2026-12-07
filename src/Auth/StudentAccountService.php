@@ -82,17 +82,18 @@ class StudentAccountService
     }
 
     /**
- * Validates student against tbl_uploadstudents + valid unused pass token,
- * then inserts into tbl_studentcredentials and marks token used with matnum.
- *
- * @return array{ok: bool, error?: string, data?: array<string, mixed>}
- */
+     * Validates student against tbl_uploadstudents + valid unused pass token,
+     * then inserts into tbl_studentcredentials and marks token used with matnum.
+     *
+     * @return array{ok: bool, error?: string, data?: array<string, mixed>}
+     */
     public function registerWithPassToken(
         string $matnum,
         string $email,
         string $tel,
         string $password,
-        string $passToken
+        string $passToken,
+        int $selectedStudentId = 0
     ): array {
         $cleanMatnum = strtoupper(trim($matnum));
         $cleanEmail = strtolower(trim($email));
@@ -100,35 +101,51 @@ class StudentAccountService
         $normalizedToken = strtoupper(trim($passToken));
         $tokenHash = hash('sha256', $normalizedToken);
 
-        // 1. Verify student exists in tbl_uploadstudents
-        $stmtStud = $this->db->prepare(
-            'SELECT matriculationno, fullnames
-         FROM tbl_uploadstudents
-         WHERE LOWER(matriculationno) = LOWER(?)
-         LIMIT 1'
-        );
-        if (!$stmtStud) {
-            return ['ok' => false, 'error' => 'Unable to verify student record right now.'];
+        // 1. Verify student exists in tbl_uploadstudents (by exact studentid if chosen from modal, else matriculationno)
+        if ($selectedStudentId > 0) {
+            $stmtStud = $this->db->prepare(
+                'SELECT studentid, matriculationno, fullnames
+                 FROM tbl_uploadstudents
+                 WHERE studentid = ?
+                 LIMIT 1'
+            );
+            if (!$stmtStud) {
+                return ['ok' => false, 'error' => 'Unable to verify student record right now.'];
+            }
+            $stmtStud->bind_param('i', $selectedStudentId);
+        } else {
+            $stmtStud = $this->db->prepare(
+                'SELECT studentid, matriculationno, fullnames
+                 FROM tbl_uploadstudents
+                 WHERE LOWER(matriculationno) = LOWER(?)
+                 LIMIT 1'
+            );
+            if (!$stmtStud) {
+                return ['ok' => false, 'error' => 'Unable to verify student record right now.'];
+            }
+            $stmtStud->bind_param('s', $cleanMatnum);
         }
-        $stmtStud->bind_param('s', $cleanMatnum);
+
         $stmtStud->execute();
+        $dbStudentId = 0;
         $dbMatnum = $dbFullnames = null;
-        $stmtStud->bind_result($dbMatnum, $dbFullnames);
+        $stmtStud->bind_result($dbStudentId, $dbMatnum, $dbFullnames);
         $foundStudent = $stmtStud->fetch() === true;
         $stmtStud->close();
 
         if (!$foundStudent || trim((string) $dbMatnum) === '') {
             return ['ok' => false, 'error' => 'Matricule number was not found in the uploaded student records.'];
         }
+        $canonicalStudentId = (int) $dbStudentId;
         $canonicalMatnum = trim((string) $dbMatnum);
         $studentName = trim((string) ($dbFullnames ?? $canonicalMatnum));
 
         // 2. Check if already registered in tbl_studentcredentials
         $stmtExists = $this->db->prepare(
             'SELECT credentialid, status
-         FROM tbl_studentcredentials
-         WHERE LOWER(matnum) = LOWER(?) OR LOWER(email) = LOWER(?)
-         LIMIT 1'
+             FROM tbl_studentcredentials
+             WHERE LOWER(matnum) = LOWER(?) OR LOWER(email) = LOWER(?)
+             LIMIT 1'
         );
         if ($stmtExists) {
             $stmtExists->bind_param('ss', $canonicalMatnum, $cleanEmail);
@@ -150,9 +167,9 @@ class StudentAccountService
         // 3. Validate pass token (exists, unused, not expired)
         $stmtTok = $this->db->prepare(
             'SELECT tokenid, status, expires_at
-         FROM tbl_pass_tokens
-         WHERE token_hash = ?
-         LIMIT 1'
+             FROM tbl_pass_tokens
+             WHERE token_hash = ?
+             LIMIT 1'
         );
         if (!$stmtTok) {
             return ['ok' => false, 'error' => 'Unable to validate pass token right now.'];
@@ -188,8 +205,8 @@ class StudentAccountService
         try {
             $stmtIns = $this->db->prepare(
                 'INSERT INTO tbl_studentcredentials
-             (matnum, email, password, tel, status, activationcode, datemodified, comment)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                 (matnum, email, password, tel, status, activationcode, datemodified, comment)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
             );
             if (!$stmtIns) {
                 throw new RuntimeException('Failed to prepare credentials insert.');
@@ -216,9 +233,9 @@ class StudentAccountService
             $usedStatus = 'used';
             $stmtClaim = $this->db->prepare(
                 'UPDATE tbl_pass_tokens
-             SET status = ?, matnum = ?, used_at = ?, used_by_credential_id = ?
-             WHERE tokenid = ? AND status = \'unused\'
-             LIMIT 1'
+                 SET status = ?, matnum = ?, used_at = ?, used_by_credential_id = ?
+                 WHERE tokenid = ? AND status = \'unused\'
+                 LIMIT 1'
             );
             if (!$stmtClaim) {
                 throw new RuntimeException('Failed to prepare pass token update.');
@@ -235,6 +252,7 @@ class StudentAccountService
             return [
                 'ok' => true,
                 'data' => [
+                    'student_id' => $canonicalStudentId,
                     'credential_id' => $newCredId,
                     'matnum' => $canonicalMatnum,
                     'email' => $cleanEmail,
