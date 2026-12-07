@@ -165,7 +165,7 @@ $displayName = $isStudent
     ? trim((string) ($profile['fullnames'] ?? (($_SESSION['surname'] ?? '') . ' ' . ($_SESSION['othernames'] ?? ''))))
     : trim(((string) ($profile['title_name'] ?? '')) . ' ' . ((string) ($profile['tsurname'] ?? '')) . ' ' . ((string) ($profile['tothernames'] ?? '')));
 
-$avatarSrc = 'assets/img/huib-logo.jpeg';
+$avatarSrc = 'assets/defaults/default-avatar.png';
 if ($isStudent && !empty($profile['prooffilepath'])) {
     $avatarFile = basename((string) $profile['prooffilepath']);
     if ($avatarFile !== '' && is_file(__DIR__ . '/../assets/uploads/avatars/' . $avatarFile)) {
@@ -197,6 +197,7 @@ unset($_SESSION['profile_pwd_draft']);
             <?php if ($isStudent): ?>
                 <p class="text-muted small mb-50">Matricule: <strong><?= $cleanText((string) ($profile['matriculationno'] ?? $_SESSION['matnum'] ?? '')) ?></strong></p>
                 <p class="text-muted small mb-50"><?= $cleanText((string) ($profile['programme'] ?? '')) ?></p>
+                <p class="text-muted small mb-50"><?= $cleanText((string) ($profile['option'] ?? '')) ?></p>
                 <p class="text-muted small mb-0">Credential Status: <strong><?= $cleanText((string) ($profile['cred_status'] ?? 'active')) ?></strong></p>
             <?php else: ?>
                 <p class="text-muted small mb-50">Staff Code: <strong><?= $cleanText((string) ($profile['tregnum'] ?? '')) ?></strong></p>
@@ -234,6 +235,7 @@ unset($_SESSION['profile_pwd_draft']);
                             <div class="col-sm-6 mb-1"><strong>Faculty:</strong> <?= $cleanText((string) ($profile['faculty'] ?? '')) ?></div>
                             <div class="col-sm-6 mb-1"><strong>Department:</strong> <?= $cleanText((string) ($profile['department'] ?? '')) ?></div>
                             <div class="col-sm-6 mb-1"><strong>Programme:</strong> <?= $cleanText((string) ($profile['programme'] ?? '')) ?></div>
+                            <div class="col-sm-6 mb-1"><strong>Option:</strong> <?= $cleanText((string) ($profile['option'] ?? '')) ?></div>
                             <div class="col-sm-6 mb-1"><strong>Date of Birth:</strong> <?= $cleanText((string) ($profile['dob'] ?? '')) ?></div>
                             <div class="col-sm-6 mb-1"><strong>Place of Birth:</strong> <?= $cleanText((string) ($profile['pob'] ?? '')) ?></div>
                             <div class="col-sm-6 mb-1"><strong>Admission Date:</strong> <?= $cleanText((string) ($profile['admissiondate'] ?? '')) ?></div>
