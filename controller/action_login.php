@@ -213,17 +213,14 @@ if ($studentCred !== null) {
 
 // 2. Otherwise authenticate against Staff / Admin accounts
 $login = new Login();
-$role = trim((string) ($_POST['role'] ?? ''));
-if ($role === '') {
-    $role = 'Admin';
-}
+$requestedRole = trim((string) ($_POST['role'] ?? ''));
 
-$authenticated = $login->Authenticate($username, $pwd, $role);
+$authenticated = $login->Authenticate($username, $pwd, $requestedRole !== '' ? $requestedRole : 0);
 
 if (!$authenticated) {
     $limiter->recordFailure($bucketKey);
     $logs->description = "Fail. Invalid Credentials Username: {$username}";
-    $logs->context = ['username' => $username, 'role' => $role, 'ip' => $clientIp];
+    $logs->context = ['username' => $username, 'role' => $requestedRole ?: 'Staff', 'ip' => $clientIp];
     $logs->insert();
     header('Location: ../index.php?username=' . urlencode($username) . '&emsg=' . urlencode('Wrong login information. Try again or see administrator'));
     exit;
@@ -232,10 +229,15 @@ if (!$authenticated) {
 if (((int) ($login->canlogin ?? 0)) === 0) {
     $logs->userid = (int) $login->teacherid;
     $logs->description = 'Failed. Account does not have permission to login';
-    $logs->context = ['username' => $username, 'role' => $role, 'teacherid' => (int) $login->teacherid, 'ip' => $clientIp];
+    $logs->context = ['username' => $username, 'role' => (string) ($login->position ?? ''), 'teacherid' => (int) $login->teacherid, 'ip' => $clientIp];
     $logs->insert();
     header('Location: ../index.php?emsg=' . urlencode("You don't have permission to Login. Contact System Administrator!"));
     exit;
+}
+
+$resolvedRole = trim((string) ($login->position ?? ''));
+if ($resolvedRole === '') {
+    $resolvedRole = $requestedRole !== '' ? $requestedRole : 'Admin';
 }
 
 $limiter->clear($bucketKey);
@@ -244,10 +246,10 @@ $userPayload = [
     'id' => (int) $login->teacherid,
     'surname' => (string) ($login->surname ?? ''),
     'othernames' => (string) ($login->othernames ?? ''),
-    'position' => (string) ($login->position ?? $role),
+    'position' => (string) ($login->position ?? $resolvedRole),
 ];
 
-$auth->loginUser($userPayload, $role, $rememberMe);
+$auth->loginUser($userPayload, $resolvedRole, $rememberMe);
 
 // Populate staff session photo from teacher.tphoto (or null)
 $staffPhoto = null;

@@ -60,6 +60,16 @@ while ($rowObj = $result->fetch_object()) {
 }
 $result->free();
 
+$projectRoot = realpath(__DIR__ . '/..') ?: dirname(__DIR__);
+$logoPath = $projectRoot . '/assets/img/huib-logo.jpeg';
+$logoSrc = '../assets/img/huib-logo.jpeg';
+if (is_file($logoPath)) {
+    $rawLogo = @file_get_contents($logoPath);
+    if ($rawLogo !== false && $rawLogo !== '') {
+        $logoSrc = 'data:image/jpeg;base64,' . base64_encode($rawLogo);
+    }
+}
+
 $numrows = count($students);
 $htmlslip = '';
 $lastMatnum = 'Slips';
@@ -75,7 +85,9 @@ for ($i = 0; $i < $numrows; $i++) {
     $rows = $students[$i];
     $matriculationno = (string) ($rows->matriculationno ?? '');
     $fullnames = strtoupper((string) ($rows->fullnames ?? ''));
+    $gender = strtoupper(trim((string) ($rows->gender ?? '')));
     $programme = (string) ($rows->programme ?? '');
+    $optionVal = trim((string) ($rows->option ?? ''));
 
     if ($matriculationno !== '') {
         $lastMatnum = preg_replace('/[^A-Za-z0-9_-]/', '_', $matriculationno) ?: 'Slips';
@@ -87,12 +99,11 @@ for ($i = 0; $i < $numrows; $i++) {
             .studentinfo { font-size: 0.8em; }
             .page_break { page-break-before: always; }
         </style>
-        <table border="0" width="100%" class="gradingframe">
+        <table border="0" width="100%" class="gradingframe" style="table-layout:fixed; border-collapse:collapse; margin-bottom:6px;">
             <tr>
-                <td width="2%"></td>
-                <td width="48%">
-                    <h3>HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
-                    <p style="margin-left:20px; font-size:0.9em;">
+                <td width="52%" valign="top">
+                    <h3 style="margin:0 0 4px 0;">HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
+                    <p style="margin:0; font-size:0.9em; line-height:1.45;">
                         P.O Box 77, BOKOKO, BUEA<br/>
                         TEL: (237) 3332 24 75 / 3332 25 58 FAX: 3332 25 66<br/><br/>
                         <b>RESULT SLIP FOR ' . $e(strip_tags($programme)) . '</b><br/>
@@ -100,11 +111,11 @@ for ($i = 0; $i < $numrows; $i++) {
                         ' . $e($semesterword) . '
                     </p>
                 </td>
-                <td width="8%">
-                    <img src="../assets/img/huib-logo.jpeg" style="width:100px;" alt="HUIB Logo" />
+                <td width="14%" valign="middle" align="center">
+                    <img src="' . $e($logoSrc) . '" style="width:90px; height:auto;" alt="HUIB Logo" />
                 </td>
-                <td align="right" width="42%">
-                    <table style="border-collapse:collapse; font-size:0.8em; margin-left:50px;" border="1" cellpadding="3">
+                <td width="34%" valign="top" align="right" style="padding-right:0;">
+                    <table style="border-collapse:collapse; font-size:0.8em; margin-left:auto; margin-right:0;" border="1" cellpadding="3">
                         <tbody>
                             <tr>
                                 <th colspan="3">GRADE SYSTEM</th>
@@ -126,22 +137,32 @@ for ($i = 0; $i < $numrows; $i++) {
         </table>
     ';
 
-    $htmlslip .= '<p><hr/><span class="studentinfo">STUDENT\'S NAME: <b>' . $e($fullnames) . '</b></span>'
-        . '<span class="studentinfo" style="margin-left:100px;">REG#: <b>' . $e($matriculationno) . '</b></span><br/><hr/></p>';
+    $htmlslip .= '<hr style="margin:6px 0;"/>
+        <table border="0" width="100%" class="studentinfo" style="line-height:1.45; margin-bottom:6px;">
+            <tr>
+                <td colspan="3"><b>STUDENT\'S NAME:</b> ' . $e($fullnames) . '</td>
+            </tr>
+            <tr>
+                <td width="20%" style="padding-top:4px; white-space:nowrap;"><b>REG#:</b> ' . $e($matriculationno) . '</td>
+                <td width="20%" style="padding-top:4px; white-space:nowrap;"><b>GENDER:</b> ' . $e($gender !== '' ? $gender : 'N/A') . '</td>
+                <td width="60%" style="padding-top:4px;"><b>OPTION:</b> ' . $e($optionVal !== '' ? $optionVal : 'N/A') . '</td>
+            </tr>
+        </table>
+        <hr style="margin:6px 0 10px 0;"/>';
 
-    $htmlslip .= '<table border="1" cellpadding="4" width="100%" style="border-collapse:collapse; font-size:0.8em;">
+    $htmlslip .= '<table border="1" width="100%" style="border-collapse:collapse; font-size:0.78em;">
         <tr>
-            <td><b>Course Code</b></td>
-            <td><b>Course Title</b></td>
-            <td align="center"><b>Type</b></td>
-            <td align="center"><b>Credit Value</b></td>
-            <td align="right"><b>CA</b></td>
-            <td align="right"><b>Exam</b></td>
-            <td align="right"><b>Total</b></td>
-            <td align="center"><b>Grade</b></td>
-            <td align="center"><b>Grade Point</b></td>
-            <td align="right"><b>Credit Earned</b></td>
-            <td align="right"><b>Points</b></td>
+            <th align="left" style="padding:3px 4px; white-space:nowrap;">Course Code</th>
+            <th align="left" style="padding:3px 4px;">Course Title</th>
+            <th align="center" style="padding:3px 4px; white-space:nowrap;">Type</th>
+            <th align="center" style="padding:3px 4px; white-space:nowrap;">Credit Value</th>
+            <th align="right" style="padding:3px 4px; white-space:nowrap;">CA</th>
+            <th align="right" style="padding:3px 4px; white-space:nowrap;">Exam</th>
+            <th align="right" style="padding:3px 4px; white-space:nowrap;">Total</th>
+            <th align="center" style="padding:3px 4px; white-space:nowrap;">Grade</th>
+            <th align="center" style="padding:3px 4px; white-space:nowrap;">Grade Point</th>
+            <th align="right" style="padding:3px 4px; white-space:nowrap;">Credit Earned</th>
+            <th align="right" style="padding:3px 4px; white-space:nowrap;">Points</th>
         </tr>';
 
     $safeMatnum = $link->real_escape_string($matriculationno);
@@ -252,7 +273,7 @@ for ($i = 0; $i < $numrows; $i++) {
 }
 
 $options = new Options();
-$options->set('chroot', realpath(__DIR__ . '/..') ?: __DIR__);
+$options->set('chroot', $projectRoot);
 
 $document = new Dompdf($options);
 $document->loadHtml($htmlslip);

@@ -220,3 +220,67 @@ ALTER TABLE `tbl_uploadstudents`
 DROP COLUMN `regionoforiginid`,
 DROP COLUMN `divisionoforiginid`,
 ADD COLUMN `option` varchar(200) DEFAULT NULL AFTER `faculty`;
+
+-- Remove students.restrict (id = 5) from Admin (role_id = 4)
+DELETE FROM `role_permissions`
+WHERE
+    `role_id` = 4
+    AND `permission_id` = 5;
+
+-- Ensure Finance (role_id = 5) has students.view (2), students.restrict (5), and profile.edit (check exact id in permissions table)
+INSERT IGNORE INTO
+    `role_permissions` (
+        `role_id`,
+        `permission_id`,
+        `assigned_at`
+    )
+VALUES (5, 2, NOW()),
+    (5, 5, NOW());
+
+INSERT INTO
+    `teacher` (
+        `tregnum`,
+        `tusername`,
+        `tpassword`,
+        `tsurname`,
+        `tothernames`,
+        `ttitleid`,
+        `qualification`,
+        `roleid`,
+        `positionheld`,
+        `email`,
+        `telephone`,
+        `associatedschoolcode`,
+        `canlogin`
+    )
+VALUES (
+        'T00013',
+        'finance',
+        '$2y$10$G2FIRORxn0Ckl1ChT08Smu2MnW.6/W6QVb7NSPCfpnVvdsRCeUrXu',
+        'Bursary',
+        'Account',
+        1,
+        NULL,
+        5,
+        'Finance Officer',
+        'finance@huibcm.cm',
+        '237600000000',
+        NULL,
+        1
+    );
+
+-- Grant profile.edit, students.view, and students.restrict to Finance (role_id = 5)
+INSERT IGNORE INTO
+    `role_permissions` (
+        `role_id`,
+        `permission_id`,
+        `assigned_at`
+    )
+SELECT 5, `id`, NOW()
+FROM `permissions`
+WHERE
+    `slug` IN (
+        'profile.edit',
+        'students.view',
+        'students.restrict'
+    );

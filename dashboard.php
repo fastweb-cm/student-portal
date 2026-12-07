@@ -203,7 +203,7 @@ $menu = [
         'children' => [
             ['route' => 'students', 'label' => 'View / Edit', 'can' => ['students.view']],
             ['route' => 'uploadstudents', 'label' => 'Upload Biodata', 'can' => ['students.manage']],
-            ['route' => 'credentials', 'label' => 'Upload Credentials', 'can' => ['students.credentials']],
+            // ['route' => 'credentials', 'label' => 'Upload Credentials', 'can' => ['students.credentials']],
             ['route' => 'restricted', 'label' => 'Restricted Students', 'can' => ['students.restrict']],
         ],
     ],

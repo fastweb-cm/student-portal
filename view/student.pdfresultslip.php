@@ -112,6 +112,27 @@ $numrows = ($result instanceof mysqli_result) ? $result->num_rows : 0;
 
 $lastMatnum = trim((string) ($_SESSION['auth']['matnum'] ?? ''));
 
+$logoPath = $projectRoot . '/assets/img/huib-logo.jpeg';
+if (!is_file($logoPath) && is_file($projectRoot . '/HUIb-logo.jpg')) {
+    $logoPath = $projectRoot . '/HUIb-logo.jpg';
+}
+$logoSrc = 'assets/img/huib-logo.jpeg';
+if (is_file($logoPath)) {
+    $rawLogo = @file_get_contents($logoPath);
+    if ($rawLogo !== false && $rawLogo !== '') {
+        $finfo = function_exists('finfo_open') ? @finfo_open(FILEINFO_MIME_TYPE) : false;
+        $mimeType = $finfo ? (string) @finfo_buffer($finfo, $rawLogo) : '';
+        if ($finfo) {
+            @finfo_close($finfo);
+        }
+        if ($mimeType === '' || !str_starts_with($mimeType, 'image/')) {
+            $ext = strtolower(pathinfo($logoPath, PATHINFO_EXTENSION));
+            $mimeType = $ext === 'png' ? 'image/png' : 'image/jpeg';
+        }
+        $logoSrc = 'data:' . $mimeType . ';base64,' . base64_encode($rawLogo);
+    }
+}
+
 if ($numrows > 0 && $result instanceof mysqli_result) {
     $htmlslip = '<style>
         .gradingframe{font-size:0.8em;}
@@ -137,9 +158,11 @@ if ($numrows > 0 && $result instanceof mysqli_result) {
             $lastMatnum = $matriculationno;
         }
         $fullnames = strtoupper((string) ($rows->fullnames ?? ''));
+        $gender = strtoupper(trim((string) ($rows->gender ?? '')));
         $department = (string) ($rows->department ?? '');
         $faculty = (string) ($rows->faculty ?? '');
         $programme = (string) ($rows->programme ?? '');
+        $optionVal = trim((string) ($rows->option ?? ''));
 
         if (strtolower(substr(trim($programme), 0, 3)) === 'hnd') {
             $gpascaleon5 = true;
@@ -152,30 +175,26 @@ if ($numrows > 0 && $result instanceof mysqli_result) {
             $cascaleon40 = false;
         }
 
-        $logoPath = $projectRoot . '/assets/img/huib-logo.jpeg';
-        if (!is_file($logoPath) && is_file($projectRoot . '/HUIb-logo.jpg')) {
-            $logoPath = $projectRoot . '/HUIb-logo.jpg';
-        }
-        $logoSrc = is_file($logoPath) ? 'file://' . $logoPath : '../assets/img/huib-logo.jpeg';
+        $ca_on = $cascaleon40 ? '40' : '30';
+        $exam_on = $cascaleon40 ? '60' : '70';
 
-        $htmlslip .= '<table border="0" width="100%" class="gradingframe">
+        $htmlslip .= '<table border="0" width="100%" class="gradingframe" style="table-layout:fixed; border-collapse:collapse; margin-bottom:6px;">
             <tr>
-                <td width="2%"></td>
-                <td width="48%">
-                    <h3>HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
-                    <p style="margin-left:20px; font-size:0.9em;">
-                    P.O Box 77, BOKOKO, BUEA<br/>
-                    TEL: (237) 3332 24 75 / 3332 25 58 FAX: 3332 25 66<br/><br/>
-                    <b>RESULT SLIP FOR ' . htmlspecialchars(strip_tags($programme), ENT_QUOTES, 'UTF-8') . '</b><br/>
-                    ACADEMIC YEAR ' . htmlspecialchars($acadyear, ENT_QUOTES, 'UTF-8') . '<br/>
-                    ' . htmlspecialchars($semesterword, ENT_QUOTES, 'UTF-8') . '
+                <td width="52%" valign="top">
+                    <h3 style="margin:0 0 4px 0;">HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
+                    <p style="margin:0; font-size:0.9em; line-height:1.45;">
+                        P.O Box 77, BOKOKO, BUEA<br/>
+                        TEL: (237) 3332 24 75 / 3332 25 58 FAX: 3332 25 66<br/><br/>
+                        <b>RESULT SLIP FOR ' . htmlspecialchars(strip_tags($programme), ENT_QUOTES, 'UTF-8') . '</b><br/>
+                        ACADEMIC YEAR ' . htmlspecialchars($acadyear, ENT_QUOTES, 'UTF-8') . '<br/>
+                        ' . htmlspecialchars($semesterword, ENT_QUOTES, 'UTF-8') . '
                     </p>
                 </td>
-                <td width="8%">
-                    <img src="' . htmlspecialchars($logoSrc, ENT_QUOTES, 'UTF-8') . '" style="width:100px;" alt="Logo" />
+                <td width="14%" valign="middle" align="center">
+                    <img src="' . htmlspecialchars($logoSrc, ENT_QUOTES, 'UTF-8') . '" style="width:90px; height:auto;" alt="HUIB Logo" />
                 </td>
-                <td align="right" width="42%" valign="top">
-                    <table style="border-collapse:collapse; font-size:0.8em; margin-left:50px;" border="1" cellpadding="3">
+                <td width="34%" valign="top" align="right" style="padding-right:0;">
+                    <table style="border-collapse:collapse; font-size:0.8em; margin-left:auto; margin-right:0;" border="1" cellpadding="3">
                         <tbody>
                             <tr><th colspan="3">GRADE SYSTEM</th></tr>
                             <tr><td>Grade/Point</td><td>Score</td><td>Remark</td></tr>
@@ -191,9 +210,6 @@ if ($numrows > 0 && $result instanceof mysqli_result) {
                           <td>Excellent<br />Very Good<br />Good<br />Pass<br />Fail<br />Fail</td>';
         }
 
-        $ca_on = $cascaleon40 ? '40' : '30';
-        $exam_on = $cascaleon40 ? '60' : '70';
-
         $htmlslip .= '</tr>
                         </tbody>
                     </table>
@@ -201,23 +217,47 @@ if ($numrows > 0 && $result instanceof mysqli_result) {
             </tr>
         </table>';
 
-        $htmlslip .= '<p><hr/><span class="studentinfo">STUDENT\'S NAME: <b>'
-            . htmlspecialchars($fullnames, ENT_QUOTES, 'UTF-8')
-            . '</b></span><span class="studentinfo" style="margin-left:100px;">REG#: <b>'
-            . htmlspecialchars($matriculationno, ENT_QUOTES, 'UTF-8')
-            . '</b></span><br/><hr/></p>';
+        $studentTel = trim((string) ($_SESSION['auth']['tel'] ?? ''));
+        if ($studentTel === '') {
+            $safeMatTel = $link->real_escape_string($matriculationno);
+            $resTel = @$link->query("SELECT tel FROM tbl_studentcredentials WHERE LOWER(matnum) = LOWER('{$safeMatTel}') LIMIT 1");
+            if ($resTel instanceof mysqli_result) {
+                $rTel = $resTel->fetch_object();
+                $resTel->free();
+                if ($rTel) {
+                    $studentTel = trim((string) ($rTel->tel ?? ''));
+                }
+            }
+        }
 
-        $htmlslip .= '<table border="1" cellpadding="4" width="100%" style="border-collapse:collapse; font-size:0.8em;">
+        $htmlslip .= '<hr style="margin:6px 0;"/>
+        <table border="0" width="100%" class="studentinfo" style="line-height:1.45; margin-bottom:6px;">
             <tr>
-                <td><b>Course Code</b></td>
-                <td><b>Course Title</b></td>
-                <td align="center"><b>Type</b></td>
-                <td align="center"><b>Credit Value</b></td>
-                <td align="right"><b>CA /' . $ca_on . '</b></td>
-                <td align="right"><b>Exam /' . $exam_on . '</b></td>
-                <td align="right"><b>Total</b></td>
-                <td align="center"><b>Grade</b></td>
-            </tr>';
+                <td colspan="3"><b>STUDENT\'S NAME:</b> ' . htmlspecialchars($fullnames, ENT_QUOTES, 'UTF-8') . '</td>
+            </tr>
+            <tr>
+                                        <td width="20%" style="padding-top:3px; white-space:nowrap;"><strong>REG#:</strong> ' . htmlspecialchars((string) $matriculationno, ENT_QUOTES, 'UTF-8') . '</td>
+                                        <td width="15%" style="padding-top:3px; white-space:nowrap;"><strong>GENDER:</strong> ' . htmlspecialchars((string) $gender, ENT_QUOTES, 'UTF-8') . '</td>
+                                        <td width="50%" style="padding-top:3px;"><strong>OPTION:</strong> ' . htmlspecialchars($optionVal !== '' ? $optionVal : 'N/A', ENT_QUOTES, 'UTF-8') . '</td>
+                                        <td width="15%" style="padding-top:3px;"><strong>TEL:</strong> ' . htmlspecialchars($studentTel !== '' ? $studentTel : 'N/A', ENT_QUOTES, 'UTF-8') . '</td>
+                                    </tr>
+        </table>
+        <hr style="margin:6px 0 10px 0;"/>';
+
+        $htmlslip .= '<table border="1" width="100%" style="border-collapse:collapse; font-size:0.8em;">
+            <thead>
+                <tr style="background:#f8f9fa;">
+                    <th align="left" style="padding:4px 6px; width:11%; white-space:nowrap;">Course Code</th>
+                    <th align="left" style="padding:4px 6px; width:39%;">Course Title</th>
+                    <th align="center" style="padding:4px 5px; width:7%; white-space:nowrap;">Type</th>
+                    <th align="center" style="padding:4px 5px; width:8%; white-space:nowrap;">CV</th>
+                    <th align="right" style="padding:4px 6px; width:9%; white-space:nowrap;">CA /' . $ca_on . '</th>
+                    <th align="right" style="padding:4px 6px; width:9%; white-space:nowrap;">Exam /' . $exam_on . '</th>
+                    <th align="right" style="padding:4px 6px; width:7%; white-space:nowrap;">Total</th>
+                    <th align="center" style="padding:4px 5px; width:8%; white-space:nowrap;">Grade</th>
+                </tr>
+            </thead>
+            <tbody>';
 
         $safeMat = $link->real_escape_string($matriculationno);
         $safeSem = $link->real_escape_string($semester);

@@ -21,7 +21,7 @@ include_once __DIR__ . '/../model/db.logs.php';
 
                             <?php
 
-                            $matnum = $_SESSION['auth']['matnum'];
+$matnum = $_SESSION['auth']['matnum'];
 $query2 = "SELECT * FROM `tbl_uploadstudents` a WHERE a.matriculationno like '$matnum' and a.matriculationno not in (select matnum from tbl_restrictedstudents where status='restricted') ";
 
 
@@ -80,6 +80,7 @@ if ($numrows > 0) {
         $department = $rows->department;
         $faculty = $rows->faculty;
         $programme = $rows->programme;
+        $optionVal = trim((string) ($rows->option ?? ''));
         //if first three characters of program is HND then generate hnd results
 
         // $facultywithdoublespaces = preg_replace('/\s/', ' ', faculty);
@@ -99,27 +100,35 @@ if ($numrows > 0) {
         $pob = $rows->pob;
         $password = $rows->password;
 
-        echo ' <table border="0" width="98%" class="gradingframe">
+        if ($cascaleon40) {
+            $ca_on = '40';
+            $exam_on = '60';
+        } else {
+            $ca_on = '30';
+            $exam_on = '70';
+        }
+
+        echo ' <table border="0" width="98%" class="gradingframe" style="margin-bottom:8px;">
                                     <tr>
                                         <td width="2%">
                                         </td>
                                         <td width="50%" valign="top">
-                                            <h3>HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
-                                            <p style="margin-left:20px; font-size:0.9em;">
+                                            <h3 style="margin-bottom:4px;">HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
+                                            <p style="margin-left:0; font-size:0.9em; line-height:1.45; margin-bottom:0;">
                                             P.O Box 77, BOKOKO, BUEA<br/>
                                             TEL: (237) 3332 24 75 / 3332 25 58 FAX: 3332 25 66<br/><br/>
 
-                                            <b>RESULT SLIP FOR ' . strip_tags($programme) . '</b><br/>
-                                            ACADEMIC YEAR ' . $acadyear . '<br/>
-                                            ' . $semesterword . '
+                                            <b>RESULT SLIP FOR ' . htmlspecialchars((string) strip_tags((string) $programme), ENT_QUOTES, 'UTF-8') . '</b><br/>
+                                            ACADEMIC YEAR ' . htmlspecialchars((string) $acadyear, ENT_QUOTES, 'UTF-8') . '<br/>
+                                            ' . htmlspecialchars((string) $semesterword, ENT_QUOTES, 'UTF-8') . '
                                             </p>
                                         
                                         </td>
-                                        <td width="8%">
-                                            <img src="huib-logo.jpeg" style="width:100px;" />
+                                        <td width="10%" valign="middle" align="center">
+                                            <img src="assets/img/huib-logo.jpeg" alt="HUIB Logo" style="width:95px; height:auto; object-fit:contain;" />
                                         </td>
-                                        <td align="right" width="40%">
-                                        <table style="border-collapse:collapse; font-size:0.8em; margin-left:50px;" border="1" cellpadding="3">
+                                        <td align="right" width="38%" valign="top">
+                                        <table style="border-collapse:collapse; font-size:0.8em;" border="1" cellpadding="3">
                                         <tbody>
                                         <tr>
                                         <th colspan="3">GRADE SYSTEM</th>
@@ -142,25 +151,39 @@ if ($numrows > 0) {
                                             ';
         }
 
-        if ($cascaleon40) {
-            $ca_on = '40';
-            $exam_on = '60';
-        } else {
-            $ca_on = '30';
-            $exam_on = '70';
-        }
-
         echo '</tr>
                                         </tbody>
                                         </table>
                                         </td>
                                     </tr>
-                                </table>                                                                
-                                                                </td>
-                                                            </tr>
-                                                        </table>
+                                </table>
                                                         ';
-        echo '<p><hr/><span>STUDENT\'S NAME: <b>' . $fullnames . '</b></span><span style="margin-left:100px;">REG#: <b>' . $matriculationno . '</b></span><br/><hr/></p>';
+
+        $studentTel = trim((string) ($_SESSION['auth']['tel'] ?? ''));
+        if ($studentTel === '' && isset($link) && $link instanceof mysqli) {
+            $safeMatTel = $link->real_escape_string((string) $matriculationno);
+            $resTel = @$link->query("SELECT tel FROM tbl_studentcredentials WHERE LOWER(matnum) = LOWER('{$safeMatTel}') LIMIT 1");
+            if ($resTel instanceof mysqli_result) {
+                $rTel = $resTel->fetch_object();
+                $resTel->free();
+                if ($rTel) {
+                    $studentTel = trim((string) ($rTel->tel ?? ''));
+                }
+            }
+        }
+
+        echo '<hr style="margin:6px 0;"/><table border="0" width="100%" style="font-size:0.9em; line-height:1.45; margin-bottom:6px;">
+                                    <tr>
+                                        <td colspan="3"><strong>STUDENT\'S NAME:</strong> ' . htmlspecialchars((string) $fullnames, ENT_QUOTES, 'UTF-8') . '</td>
+                                    </tr>
+                                    <tr>
+                                        <td width="20%" style="padding-top:3px; white-space:nowrap;"><strong>REG#:</strong> ' . htmlspecialchars((string) $matriculationno, ENT_QUOTES, 'UTF-8') . '</td>
+                                        <td width="15%" style="padding-top:3px; white-space:nowrap;"><strong>GENDER:</strong> ' . htmlspecialchars((string) $gender, ENT_QUOTES, 'UTF-8') . '</td>
+                                        <td width="50%" style="padding-top:3px;"><strong>OPTION:</strong> ' . htmlspecialchars($optionVal !== '' ? $optionVal : 'N/A', ENT_QUOTES, 'UTF-8') . '</td>
+                                        <td width="15%" style="padding-top:3px;"><strong>TEL:</strong> ' . htmlspecialchars($studentTel !== '' ? $studentTel : 'N/A', ENT_QUOTES, 'UTF-8') . '</td>
+                                    </tr>
+                                </table><hr style="margin:6px 0 10px 0;"/>';
+
         echo '<table border="1" cellpadding="4" width="100%">';
 
         $sqlmarks = "select * from tbl_uploadmarks where matnum='$matriculationno' and semester='$semester' and acadyear='$acadyear' order by coursecode";

@@ -139,7 +139,7 @@ class AuthManager
         $_SESSION['permissions'] = $this->fetchPermissionsForRole($role); // users role defined permissions
         $_SESSION['tid'] = $userType === 'Staff' ? $userId : 0;
         $_SESSION['sid'] = $userType === 'Student' ? $userId : 0;
-        $_SESSION['aid'] = ($role === 'Admin' && $userId > 0) ? $userId : 0;
+        $_SESSION['aid'] = (($role === 'Admin' || $role === 'Finance') && $userId > 0) ? $userId : 0;
         $_SESSION['cid'] = ($role === 'Teacher' && $userId > 0) ? $userId : 0;
         $_SESSION['surname'] = (string) ($user['surname'] ?? '');
         $_SESSION['othernames'] = (string) ($user['othernames'] ?? '');

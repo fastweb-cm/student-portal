@@ -89,12 +89,12 @@ if (isset($link) && $link instanceof mysqli) {
 
 if ($searchKeyword !== '' && isset($link) && $link instanceof mysqli) {
     $safeKey = $link->real_escape_string($searchKeyword);
-    $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.dob, a.pob, a.password
+    $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.option, a.dob, a.pob, a.password
                FROM tbl_uploadstudents a
                WHERE a.fullnames LIKE '%{$safeKey}%' OR a.matriculationno LIKE '%{$safeKey}%'
                ORDER BY a.fullnames ASC";
 } else {
-    $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.dob, a.pob, a.password
+    $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.option, a.dob, a.pob, a.password
                FROM tbl_uploadstudents a
                WHERE 1 {$appendschool} {$appenddepartment} {$appendprogram}
                AND a.matriculationno IN (SELECT DISTINCT matnum FROM tbl_uploadmarks)
@@ -321,7 +321,9 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
 
         $matriculationno = (string) ($student->matriculationno ?? '');
         $fullnames = strtoupper((string) ($student->fullnames ?? ''));
+        $gender = strtoupper(trim((string) ($student->gender ?? '')));
         $programme = (string) ($student->programme ?? '');
+        $optionVal = trim((string) ($student->option ?? ''));
 
         $safeMatnum = isset($link) ? $link->real_escape_string($matriculationno) : '';
         $safeSem = isset($link) ? $link->real_escape_string((string) $semester) : '';
@@ -387,11 +389,21 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
                 </div>
             </div>
 
-            <hr>
+            <hr class="my-2">
 
-            <div class="d-flex flex-wrap justify-content-between mb-3 small">
-                <div><strong>STUDENT'S NAME:</strong> <?= $e($fullnames) ?></div>
-                <div><strong>REG#:</strong> <?= $e($matriculationno) ?></div>
+            <div class="row small mb-3" style="line-height: 1.5;">
+                <div class="col-12 mb-1">
+                    <strong>STUDENT'S NAME:</strong> <?= $e($fullnames) ?>
+                </div>
+                <div class="col-md-4 col-sm-6 col-12 mb-1 text-nowrap">
+                    <strong>REG#:</strong> <?= $e($matriculationno) ?>
+                </div>
+                <div class="col-md-3 col-sm-6 col-12 mb-1 text-nowrap">
+                    <strong>GENDER:</strong> <?= $e($gender !== '' ? $gender : 'N/A') ?>
+                </div>
+                <div class="col-md-5 col-12 mb-1">
+                    <strong>OPTION:</strong> <?= $e($optionVal !== '' ? $optionVal : 'N/A') ?>
+                </div>
             </div>
 
             <div class="table-responsive">
