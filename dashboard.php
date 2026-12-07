@@ -32,6 +32,7 @@ $routePermissions = [
     'acadtermyear'   => 'system.config',
     'logs'           => 'system.logs',
     'passtokens'     => 'system.config',
+    'resultreleases' => 'results.publish',
 ];
 
 $requiredPermissions = $routePermissions[$m] ?? 'profile.edit';
@@ -106,6 +107,10 @@ $renderInlineStudentHome = false;
                 $title = 'Signup Pass Tokens';
                 $subtitle = 'Generate & Print Batch Passes';
                 break;
+            case 'resultreleases':
+                $title = 'Result Releases';
+                $subtitle = 'Publish / Gate Student Results';
+                break;
             default:
                 $title = 'Not Found';
                 $subtitle = 'Page Not Found';
@@ -155,6 +160,11 @@ $renderInlineStudentHome = false;
                 __DIR__ . "/view/{$rolePrefix}.complaints.php",
                 __DIR__ . '/view/complaints.php',
             ],
+            $slug === 'resultreleases' => [
+                __DIR__ . '/view/admin.resultreleases.php',
+                __DIR__ . "/view/{$rolePrefix}.resultreleases.php",
+                __DIR__ . '/view/resultreleases.php',
+            ],
             default => [
                 __DIR__ . "/view/{$rolePrefix}.{$slug}.php",
                 __DIR__ . "/view/admin.{$slug}.php",
@@ -193,6 +203,7 @@ $initials = strtoupper(
 $menu = [
     ['type' => 'header', 'label' => 'Academics'],
     ['type' => 'item', 'route' => 'resultslips', 'label' => 'Result Slips', 'icon' => 'feather icon-file-text', 'can' => ['results.view_slips', 'results.view_own']],
+    ['type' => 'item', 'route' => 'resultreleases', 'label' => 'Result Releases', 'icon' => 'feather icon-check-square', 'can' => ['results.publish']],
     ['type' => 'item', 'route' => 'uploadmarks', 'label' => 'Upload Marks', 'icon' => 'feather icon-upload-cloud', 'can' => ['marks.upload']],
 
     ['type' => 'header', 'label' => 'Student Management'],

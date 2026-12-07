@@ -7,62 +7,153 @@ if (!($_SESSION['auth']['credential'] > 0)) {
 
 include_once __DIR__ . '/../config/rcs_config.php';
 include_once __DIR__ . '/../model/db.logs.php';
+require_once __DIR__ . '/../model/result_release.php';
 
 $e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
+
+$matnum = trim((string) ($_SESSION['auth']['matnum'] ?? $_SESSION['matnum'] ?? ''));
+$safeMatFilter = isset($link) && $link instanceof mysqli ? $link->real_escape_string($matnum) : '';
+
+// Default to current academic year & semester from currentacademicyear
+$defaultAcadyear = '';
+$defaultSemester = 1;
+if (isset($link) && $link instanceof mysqli) {
+    $sqlacadyear = "SELECT CONCAT(startyear,'/',endyear) AS acadyear, termid AS semester FROM currentacademicyear LIMIT 1";
+    $resultay = @$link->query($sqlacadyear);
+    if ($resultay instanceof mysqli_result) {
+        $ray = $resultay->fetch_object();
+        $resultay->free();
+        if ($ray) {
+            $defaultAcadyear = trim((string) ($ray->acadyear ?? ''));
+            $defaultSemester = (int) ($ray->semester ?? 1);
+        }
+    }
+}
+
+// Available academic years & semesters for this student from tbl_uploadmarks
+$availableYears = [];
+$availableSemesters = [];
+if (isset($link) && $link instanceof mysqli && $safeMatFilter !== '') {
+    $resYears = @$link->query(
+        "SELECT DISTINCT TRIM(acadyear) AS acadyear
+         FROM tbl_uploadmarks
+         WHERE matnum = '{$safeMatFilter}' AND TRIM(acadyear) <> ''
+         ORDER BY acadyear DESC"
+    );
+    if ($resYears instanceof mysqli_result) {
+        while ($yRow = $resYears->fetch_object()) {
+            $availableYears[] = (string) $yRow->acadyear;
+        }
+        $resYears->free();
+    }
+
+    $resSems = @$link->query(
+        "SELECT DISTINCT CAST(semester AS UNSIGNED) AS semester
+         FROM tbl_uploadmarks
+         WHERE matnum = '{$safeMatFilter}' AND semester IS NOT NULL AND semester <> ''
+         ORDER BY semester ASC"
+    );
+    if ($resSems instanceof mysqli_result) {
+        while ($sRow = $resSems->fetch_object()) {
+            $sVal = (int) $sRow->semester;
+            if ($sVal > 0) {
+                $availableSemesters[] = $sVal;
+            }
+        }
+        $resSems->free();
+    }
+}
+
+// Ensure default year/semester are still selectable if not yet in tbl_uploadmarks
+if ($defaultAcadyear !== '' && !in_array($defaultAcadyear, $availableYears, true)) {
+    array_unshift($availableYears, $defaultAcadyear);
+}
+if ($defaultSemester > 0 && !in_array($defaultSemester, $availableSemesters, true)) {
+    $availableSemesters[] = $defaultSemester;
+    sort($availableSemesters);
+}
+
+$selectedYear = isset($_GET['ay']) && trim((string) $_GET['ay']) !== ''
+    ? trim((string) $_GET['ay'])
+    : (!empty($_SESSION['ses_acadyear']) ? trim((string) $_SESSION['ses_acadyear']) : $defaultAcadyear);
+
+$selectedSemester = (isset($_GET['s']) && is_numeric((string) $_GET['s']) && (int) $_GET['s'] > 0)
+    ? (int) $_GET['s']
+    : $defaultSemester;
+
+$acadyear = $selectedYear;
+$semester = $selectedSemester;
+
+$semesterword = match ($semester) {
+    1 => 'First Semester',
+    2 => 'Second Semester',
+    3 => 'Resit Semester',
+    default => 'First Semester',
+};
+
+$semesterLabels = [
+    1 => 'First Semester',
+    2 => 'Second Semester',
+    3 => 'Resit Semester',
+];
+
+$routeM = $e((string) ($_GET['m'] ?? 'resultslips'));
 ?>
 <section id="column-selectors" class="resultslip">
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-header">
+                <div class="card-header bg-white border-bottom py-3">
+                    <form method="get" action="dashboard.php" class="w-100">
+                        <input type="hidden" name="m" value="<?= $routeM ?>">
+
+                        <div class="row align-items-end">
+                            <div class="col-md-5 col-sm-6 col-12 mb-2 mb-md-0">
+                                <label for="filter_ay" class="form-label font-weight-bold mb-1">Academic Year</label>
+                                <select name="ay" id="filter_ay" class="form-control">
+                                    <?php if (!empty($availableYears)): ?>
+                                        <?php foreach ($availableYears as $yr): ?>
+                                            <option value="<?= $e($yr) ?>" <?= $yr === $acadyear ? 'selected' : '' ?>>
+                                                <?= $e($yr) ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    <?php else: ?>
+                                        <option value="<?= $e($acadyear) ?>"><?= $e($acadyear !== '' ? $acadyear : 'Current Year') ?></option>
+                                    <?php endif; ?>
+                                </select>
+                            </div>
+
+                            <div class="col-md-4 col-sm-6 col-12 mb-2 mb-md-0">
+                                <label for="filter_sem" class="form-label font-weight-bold mb-1">Semester</label>
+                                <select name="s" id="filter_sem" class="form-control">
+                                    <?php foreach ($availableSemesters as $semId): ?>
+                                        <option value="<?= $semId ?>" <?= $semId === $semester ? 'selected' : '' ?>>
+                                            <?= $e($semesterLabels[$semId] ?? ('Semester ' . $semId)) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+
+                            <div class="col-md-3 col-12">
+                                <button type="submit" class="btn btn-primary btn-block">View Slip</button>
+                            </div>
+                        </div>
+                    </form>
                 </div>
                 <div class="card-content">
                     <div class="card-body card-dashboard">
                         <div class="table-responsive">
 
 <?php
-$matnum = $_SESSION['auth']['matnum'];
 $query2 = "SELECT * FROM `tbl_uploadstudents` a WHERE a.matriculationno LIKE '$matnum' AND a.matriculationno NOT IN (SELECT matnum FROM tbl_restrictedstudents WHERE status='restricted')";
 
 $_SESSION['previewsql'] = $query2;
-
-// Get current academic year & semester
-$sqlacadyear = "SELECT CONCAT(startyear,'/',endyear) AS acadyear, termid AS semester FROM currentacademicyear WHERE 1 LIMIT 1";
-$resultay = mysqli_query($link, $sqlacadyear);
-$ray = $resultay ? mysqli_fetch_object($resultay) : null;
-$acadyear = $ray->acadyear ?? '';
-$semester = (int) ($ray->semester ?? 1);
-
-if (!empty($_SESSION['ses_acadyear'])) {
-    $acadyear = $_SESSION['ses_acadyear'];
-}
-
-if (!empty($_GET['s'])) {
-    $semester = (int) $_GET['s'];
-}
-
-switch ($semester) {
-    case 1:
-        $semesterword = 'First Semester';
-        break;
-    case 2:
-        $semesterword = 'Second Semester';
-        break;
-    case 3:
-        $semesterword = 'Resit Semester';
-        break;
-    default:
-        $semesterword = 'First Semester';
-}
 
 $result = mysqli_query($link, $query2);
 $numrows = $result ? mysqli_num_rows($result) : 0;
 
 if ($numrows > 0) {
-    echo '
-        <div style="position:fixed; bottom:50%; z-index:999; border-radius:10px 0px 0px 10px; right:5px; background:blue; color:white; padding:5px;">
-            <a title="Click to generate, view and print the PDF version of the displayed Slips" style="color:white;" target="_new" href="view/student.pdfresultslip.php?s=' . $semester . '">Preview PDF</a>
-        </div>';
+    $publishedCount = 0;
 
     for ($i = 0; $i < $numrows; $i++) {
         $passed = 0;
@@ -81,6 +172,26 @@ if ($numrows > 0) {
         $faculty = (string) $rows->faculty;
         $programme = (string) $rows->programme;
         $optionVal = trim((string) ($rows->option ?? ''));
+
+        if (!isResultSlipPublished($link, (string) $acadyear, (int) $semester, $faculty, $department, $programme)) {
+            echo '<div class="text-center py-4 px-2">
+                    <i class="feather icon-clock text-muted d-block mb-1" style="font-size: 1.6rem;"></i>
+                    <div class="font-weight-bold text-dark">Results Not Yet Published</div>
+                    <div class="small text-muted mt-25">
+                        Results for ' . $e($semesterword) . ' &bull; ' . $e($acadyear) . ' have not been released yet.
+                    </div>
+                  </div>';
+            continue;
+        }
+
+        if ($publishedCount === 0) {
+            $pdfUrl = 'view/student.pdfresultslip.php?s=' . (int) $semester . '&ay=' . rawurlencode((string) $acadyear);
+            echo '
+                <div style="position:fixed; bottom:50%; z-index:999; border-radius:10px 0px 0px 10px; right:5px; background:blue; color:white; padding:5px;">
+                    <a title="Click to generate, view and print the PDF version of the displayed Slips" style="color:white;" target="_new" href="' . $e($pdfUrl) . '">Preview PDF</a>
+                </div>';
+        }
+        $publishedCount++;
 
         $safeMat = $link->real_escape_string($matriculationno);
         $safeSem = $link->real_escape_string((string) $semester);
@@ -373,7 +484,7 @@ if ($numrows > 0) {
 <?php
 $logs = new logs();
 $logs->category = 'Student Resultslip';
-$logs->description = $matnum . ' view resultslip';
+$logs->description = $matnum . ' view resultslip (' . $acadyear . ' S' . $semester . ')';
 $logs->datetime = date('Y-m-d H:i:s');
 $logs->userid = null;
 $logs->insert();

@@ -21,6 +21,11 @@ if (!isset($link) || !($link instanceof mysqli)) {
     }
 }
 
+$releaseHelper = $projectRoot . '/model/result_release.php';
+if (is_file($releaseHelper)) {
+    require_once $releaseHelper;
+}
+
 if (class_exists(\App\Auth\AuthManager::class)) {
     (new \App\Auth\AuthManager(isset($link) && $link instanceof mysqli ? $link : null))->ensureSessionStarted();
 } elseif (session_status() === PHP_SESSION_NONE) {
@@ -95,6 +100,10 @@ if (!empty($_SESSION['ses_acadyear'])) {
     $acadyear = trim((string) $_SESSION['ses_acadyear']);
 }
 
+if (!empty($_GET['ay'])) {
+    $acadyear = trim((string) $_GET['ay']);
+}
+
 switch ((string) $semester) {
     case '1':
         $semesterword = 'First Semester';
@@ -135,12 +144,15 @@ if (is_file($logoPath)) {
     }
 }
 
+$sessionMatnum = trim((string) ($_SESSION['auth']['matnum'] ?? $_SESSION['matnum'] ?? ''));
+$isStudent = (($_SESSION['role'] ?? '') === 'Student') || ((int) ($_SESSION['aid'] ?? 0) === 0 && $sessionMatnum !== '');
 if ($numrows > 0 && $result instanceof mysqli_result) {
     $htmlslip = '<style>
         .gradingframe{font-size:0.8em;}
         .studentinfo{font-size:0.8em;}
         .page_break { page-break-before: always; }
     </style>';
+    $renderedSlips = 0;
 
     for ($i = 0; $i < $numrows; $i++) {
         $passed = 0;
@@ -159,12 +171,25 @@ if ($numrows > 0 && $result instanceof mysqli_result) {
         if ($matriculationno !== '') {
             $lastMatnum = $matriculationno;
         }
+
+        if ($isStudent && $sessionMatnum !== '' && $matriculationno !== $sessionMatnum) {
+            continue;
+        }
         $fullnames = strtoupper((string) ($rows->fullnames ?? ''));
         $gender = strtoupper(trim((string) ($rows->gender ?? '')));
         $department = (string) ($rows->department ?? '');
         $faculty = (string) ($rows->faculty ?? '');
         $programme = (string) ($rows->programme ?? '');
         $optionVal = trim((string) ($rows->option ?? ''));
+
+        if (!function_exists('isResultSlipPublished') || !isResultSlipPublished($link, (string) $acadyear, (int) $semester, $faculty, $department, $programme)) {
+            continue;
+        }
+
+        if ($renderedSlips > 0) {
+            $htmlslip .= '<div class="page_break"></div>';
+        }
+        $renderedSlips++;
 
         $safeMat = $link->real_escape_string($matriculationno);
         $safeSem = $link->real_escape_string($semester);
@@ -364,13 +389,15 @@ if ($numrows > 0 && $result instanceof mysqli_result) {
         $htmlslip .= '</table>
             <span style="float:right;font-size:8px; font-weight:bold; margin-right:50px;">Generated On: ' . date('Y/m/d H:i:s') . '</span>
             <br/><br/>';
-
-        if ($i < ($numrows - 1)) {
-            $htmlslip .= '<div class="page_break"></div>';
-        }
     }
 
     $result->free();
+
+    if ($renderedSlips === 0) {
+        http_response_code(403);
+        echo 'Results for ' . $e($semesterword) . ' (' . $e($acadyear) . ') have not been published yet.';
+        exit;
+    }
 
     $document->loadHtml($htmlslip);
     $document->setPaper('A4', 'portrait');

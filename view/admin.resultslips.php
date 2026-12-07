@@ -19,6 +19,7 @@ if (!$canViewSlips && !$hasLegacyAdmin) {
 if (!isset($link) || !($link instanceof mysqli)) {
     include_once __DIR__ . '/../config/rcs_config.php';
 }
+require_once __DIR__ . '/../model/result_release.php';
 
 $ses_school = trim((string) ($_SESSION['ses_school'] ?? ''));
 $ses_department = trim((string) ($_SESSION['ses_department'] ?? ''));
@@ -26,6 +27,88 @@ $ses_program = trim((string) ($_SESSION['ses_program'] ?? ''));
 $searchKeyword = trim((string) ($_POST['keyword'] ?? ''));
 
 $e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
+
+// Default academic year & semester from currentacademicyear
+$defaultAcadyear = '';
+$defaultSemester = 1;
+if (isset($link) && $link instanceof mysqli) {
+    $resAy = @$link->query("SELECT CONCAT(startyear, '/', endyear) AS acadyear, termid AS semester FROM currentacademicyear LIMIT 1");
+    if ($resAy instanceof mysqli_result) {
+        $ray = $resAy->fetch_object();
+        $resAy->free();
+        if ($ray) {
+            $defaultAcadyear = trim((string) ($ray->acadyear ?? ''));
+            $defaultSemester = (int) ($ray->semester ?? 1);
+        }
+    }
+}
+
+// Available academic years & semesters directly from tbl_uploadmarks
+$availableYears = [];
+$availableSemesters = [];
+if (isset($link) && $link instanceof mysqli) {
+    $resYears = @$link->query(
+        "SELECT DISTINCT TRIM(acadyear) AS acadyear
+         FROM tbl_uploadmarks
+         WHERE acadyear IS NOT NULL AND TRIM(acadyear) <> ''
+         ORDER BY acadyear DESC"
+    );
+    if ($resYears instanceof mysqli_result) {
+        while ($yRow = $resYears->fetch_object()) {
+            $availableYears[] = (string) $yRow->acadyear;
+        }
+        $resYears->free();
+    }
+
+    $resSems = @$link->query(
+        "SELECT DISTINCT CAST(semester AS UNSIGNED) AS semester
+         FROM tbl_uploadmarks
+         WHERE semester IS NOT NULL AND semester <> ''
+         ORDER BY semester ASC"
+    );
+    if ($resSems instanceof mysqli_result) {
+        while ($sRow = $resSems->fetch_object()) {
+            $sVal = (int) $sRow->semester;
+            if ($sVal > 0) {
+                $availableSemesters[] = $sVal;
+            }
+        }
+        $resSems->free();
+    }
+}
+
+if ($defaultAcadyear !== '' && !in_array($defaultAcadyear, $availableYears, true)) {
+    array_unshift($availableYears, $defaultAcadyear);
+}
+if ($defaultSemester > 0 && !in_array($defaultSemester, $availableSemesters, true)) {
+    $availableSemesters[] = $defaultSemester;
+    sort($availableSemesters);
+}
+
+$acadyear = isset($_GET['ay']) && trim((string) $_GET['ay']) !== ''
+    ? trim((string) $_GET['ay'])
+    : (!empty($_POST['acadyear']) && trim((string) $_POST['acadyear']) !== ''
+        ? trim((string) $_POST['acadyear'])
+        : (!empty($_SESSION['ses_acadyear']) ? trim((string) $_SESSION['ses_acadyear']) : $defaultAcadyear));
+
+$semester = (isset($_GET['s']) && is_numeric((string) $_GET['s']) && (int) $_GET['s'] > 0)
+    ? (int) $_GET['s']
+    : ((isset($_POST['semester']) && is_numeric((string) $_POST['semester']) && (int) $_POST['semester'] > 0)
+        ? (int) $_POST['semester']
+        : $defaultSemester);
+
+$semesterword = match ($semester) {
+    1 => 'First Semester',
+    2 => 'Second Semester',
+    3 => 'Resit',
+    default => 'First Semester',
+};
+
+$semesterLabels = [
+    1 => 'First Semester',
+    2 => 'Second Semester',
+    3 => 'Resit',
+];
 
 $schools = [];
 if (isset($link) && $link instanceof mysqli) {
@@ -87,6 +170,18 @@ if (isset($link) && $link instanceof mysqli) {
     }
 }
 
+$safeFilterYear = isset($link) && $link instanceof mysqli ? $link->real_escape_string($acadyear) : '';
+$safeFilterSem = isset($link) && $link instanceof mysqli ? $link->real_escape_string((string) $semester) : '';
+
+$periodClause = '';
+if ($safeFilterYear !== '' && $safeFilterSem !== '') {
+    $periodClause = " AND acadyear = '{$safeFilterYear}' AND semester = '{$safeFilterSem}'";
+} elseif ($safeFilterYear !== '') {
+    $periodClause = " AND acadyear = '{$safeFilterYear}'";
+} elseif ($safeFilterSem !== '') {
+    $periodClause = " AND semester = '{$safeFilterSem}'";
+}
+
 if ($searchKeyword !== '' && isset($link) && $link instanceof mysqli) {
     $safeKey = $link->real_escape_string($searchKeyword);
     $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.option, a.dob, a.pob, a.password
@@ -97,32 +192,11 @@ if ($searchKeyword !== '' && isset($link) && $link instanceof mysqli) {
     $query2 = "SELECT a.studentid, a.matriculationno, a.fullnames, a.gender, a.admissiondate, a.programme, a.department, a.faculty, a.option, a.dob, a.pob, a.password
                FROM tbl_uploadstudents a
                WHERE 1 {$appendschool} {$appenddepartment} {$appendprogram}
-               AND a.matriculationno IN (SELECT DISTINCT matnum FROM tbl_uploadmarks)
+               AND a.matriculationno IN (SELECT DISTINCT matnum FROM tbl_uploadmarks WHERE 1 {$periodClause})
                ORDER BY a.programme, a.department, a.faculty, a.admissiondate DESC";
 }
 
 $_SESSION['previewsql'] = $query2;
-
-$acadyear = '';
-$semester = 1;
-if (isset($link) && $link instanceof mysqli) {
-    $resAy = @$link->query("SELECT CONCAT(startyear, '/', endyear) AS acadyear, termid AS semester FROM currentacademicyear LIMIT 1");
-    if ($resAy instanceof mysqli_result) {
-        $ray = $resAy->fetch_object();
-        $resAy->free();
-        if ($ray) {
-            $acadyear = (string) ($ray->acadyear ?? '');
-            $semester = (int) ($ray->semester ?? 1);
-        }
-    }
-}
-
-$semesterword = match ($semester) {
-    1 => 'First Semester',
-    2 => 'Second Semester',
-    3 => 'Resit',
-    default => 'First Semester',
-};
 
 $students = [];
 if (isset($link) && $link instanceof mysqli) {
@@ -137,6 +211,7 @@ if (isset($link) && $link instanceof mysqli) {
 
 $flashMsg = isset($_GET['msg']) ? trim((string) $_GET['msg']) : '';
 $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
+$pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' . rawurlencode($acadyear);
 ?>
 
 <style>
@@ -229,7 +304,7 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
     class="btn btn-primary rounded-pill px-3 py-2 pdf-float-btn"
     target="_blank"
     rel="noopener"
-    href="view/previewpdfresultslips.php"
+    href="<?= $e($pdfPreviewUrl) ?>"
 >
     Preview PDF
 </a>
@@ -239,7 +314,7 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
         <div>
             <h4 class="card-title mb-1">Result Slips</h4>
             <p class="text-muted small mb-0">
-                Active Period: <strong><?= $e($acadyear !== '' ? $acadyear : 'Not Set') ?></strong> &mdash; <strong><?= $e($semesterword) ?></strong>
+                Viewing Period: <strong><?= $e($acadyear !== '' ? $acadyear : 'Not Set') ?></strong> &mdash; <strong><?= $e($semesterword) ?></strong>
             </p>
         </div>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#searchStudent">
@@ -260,7 +335,29 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
 
         <form id="form1" name="form1" method="post" action="controller/action_newstudents.php?returnurl=resultslips">
             <div class="row align-items-end">
-                <div class="col-md-4 col-12 mb-3">
+                <div class="col-md-3 col-sm-6 col-12 mb-3">
+                    <label for="acadyear" class="form-label font-weight-bold">Academic Year</label>
+                    <select id="acadyear" class="form-control" name="acadyear">
+                        <?php foreach ($availableYears as $yr): ?>
+                            <option value="<?= $e($yr) ?>" <?= $yr === $acadyear ? 'selected' : '' ?>>
+                                <?= $e($yr) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="col-md-3 col-sm-6 col-12 mb-3">
+                    <label for="semester" class="form-label font-weight-bold">Semester</label>
+                    <select id="semester" class="form-control" name="semester">
+                        <?php foreach ($availableSemesters as $semId): ?>
+                            <option value="<?= $semId ?>" <?= $semId === $semester ? 'selected' : '' ?>>
+                                <?= $e($semesterLabels[$semId] ?? ('Semester ' . $semId)) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="col-md-3 col-sm-6 col-12 mb-3">
                     <label for="school" class="form-label font-weight-bold">School</label>
                     <select id="school" onchange="RefreshDepartment(this);" class="form-control" name="school">
                         <option value="">All Schools</option>
@@ -284,7 +381,7 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
                     </select>
                 </div>
 
-                <div class="col-md-3 col-sm-6 col-12 mb-3">
+                <div class="col-md-9 col-sm-8 col-12 mb-3">
                     <label for="program" class="form-label font-weight-bold">Programme</label>
                     <select id="program" class="form-control" name="program">
                         <option value="">All Programmes</option>
@@ -296,7 +393,7 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
                     </select>
                 </div>
 
-                <div class="col-md-2 col-12 mb-3">
+                <div class="col-md-3 col-sm-4 col-12 mb-3">
                     <button type="submit" class="btn btn-primary btn-block" name="clist" id="clist">
                         Load Slips
                     </button>
@@ -322,6 +419,8 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
         $matriculationno = (string) ($student->matriculationno ?? '');
         $fullnames = strtoupper((string) ($student->fullnames ?? ''));
         $gender = strtoupper(trim((string) ($student->gender ?? '')));
+        $faculty = (string) ($student->faculty ?? '');
+        $department = (string) ($student->department ?? '');
         $programme = (string) ($student->programme ?? '');
         $optionVal = trim((string) ($student->option ?? ''));
 
@@ -343,9 +442,27 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
                 $resMarks->free();
             }
         }
+
+        $releaseInfo = (isset($link) && $link instanceof mysqli && $acadyear !== '')
+            ? resolveResultRelease($link, $acadyear, (int) $semester, $faculty, $department, $programme)
+            : ['published' => false, 'release' => null];
+        $isPublishedForStudent = (bool) ($releaseInfo['published'] ?? false);
         ?>
 
         <div class="slip-card shadow-sm p-3 p-md-4 mb-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between mb-2 pb-2 border-bottom small no-print">
+                <div>
+                    <strong>Release Status:</strong>
+                    <?php if ($isPublishedForStudent): ?>
+                        <span class="badge badge-success ml-1">Published to Students</span>
+                    <?php else: ?>
+                        <span class="badge badge-warning ml-1">Unpublished (Hidden from Students)</span>
+                    <?php endif; ?>
+                </div>
+                <a href="dashboard.php?m=resultreleases" class="text-primary">
+                    Manage Release Rules &rarr;
+                </a>
+            </div>
             <div class="row align-items-start mb-3">
                 <div class="col-md-7 col-12 mb-3 mb-md-0">
                     <h4 class="mb-1 font-weight-bold">HIBMAT UNIVERSITY INSTITUTE OF BUEA</h4>
@@ -451,13 +568,11 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
                             $exam = (float) ($rm->exam ?? 0);
                             $total = $ca + $exam;
 
-                            // Prioritize tbl_uploadmarks.creditvalue; fallback to lkup_coursetitle.creditvalue only when NULL/empty/<=0
                             $markCreditValue = (isset($rm->creditvalue) && $rm->creditvalue !== null && $rm->creditvalue !== '' && is_numeric($rm->creditvalue) && (float) $rm->creditvalue > 0)
                                 ? (float) $rm->creditvalue
                                 : null;
                             $creditvalue = $markCreditValue ?? $lkupCreditValue;
 
-                            // Default catotal is 30 (not 40) when NULL/empty/<=0
                             $catotal = (isset($rm->catotal) && $rm->catotal !== null && $rm->catotal !== '' && is_numeric($rm->catotal) && (float) $rm->catotal > 0)
                                 ? (float) $rm->catotal
                                 : 30.0;

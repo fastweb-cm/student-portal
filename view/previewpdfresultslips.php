@@ -33,9 +33,21 @@ if ($resAy instanceof mysqli_result) {
     $ray = $resAy->fetch_object();
     $resAy->free();
     if ($ray) {
-        $acadyear = (string) ($ray->acadyear ?? '');
+        $acadyear = trim((string) ($ray->acadyear ?? ''));
         $semester = (int) ($ray->semester ?? 1);
     }
+}
+
+if (!empty($_SESSION['ses_acadyear'])) {
+    $acadyear = trim((string) $_SESSION['ses_acadyear']);
+}
+
+if (isset($_GET['ay']) && trim((string) $_GET['ay']) !== '') {
+    $acadyear = trim((string) $_GET['ay']);
+}
+
+if (isset($_GET['s']) && is_numeric((string) $_GET['s']) && (int) $_GET['s'] > 0) {
+    $semester = (int) $_GET['s'];
 }
 
 $semesterword = match ($semester) {
@@ -199,13 +211,11 @@ for ($i = 0; $i < $numrows; $i++) {
             $exam = (float) ($rm->exam ?? 0);
             $total = $ca + $exam;
 
-            // Prioritize tbl_uploadmarks.creditvalue; fallback to lkup_coursetitle.creditvalue only when NULL/empty/<=0
             $markCreditValue = (isset($rm->creditvalue) && $rm->creditvalue !== null && $rm->creditvalue !== '' && is_numeric($rm->creditvalue) && (float) $rm->creditvalue > 0)
                 ? (float) $rm->creditvalue
                 : null;
             $creditvalue = $markCreditValue ?? $lkupCreditValue;
 
-            // Default catotal is 30 (not 40) when NULL/empty/<=0
             $catotal = (isset($rm->catotal) && $rm->catotal !== null && $rm->catotal !== '' && is_numeric($rm->catotal) && (float) $rm->catotal > 0)
                 ? (float) $rm->catotal
                 : 30.0;

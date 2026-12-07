@@ -303,3 +303,65 @@ DROP TABLE student;
 DROP TABLE status;
 
 DROP TABLE gender;
+
+CREATE TABLE `tbl_result_releases` (
+    `release_id` int NOT NULL AUTO_INCREMENT,
+    `acadyear` varchar(20) NOT NULL,
+    `semester` tinyint NOT NULL,
+    `faculty` varchar(150) NOT NULL DEFAULT '',
+    `department` varchar(150) NOT NULL DEFAULT '',
+    `programme` varchar(150) NOT NULL DEFAULT '',
+    `is_published` tinyint(1) NOT NULL DEFAULT '0',
+    `published_at` datetime DEFAULT NULL,
+    `published_by` int DEFAULT NULL,
+    `remarks` varchar(255) DEFAULT NULL,
+    `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`release_id`),
+    UNIQUE KEY `uq_result_release_scope` (
+        `acadyear`,
+        `semester`,
+        `faculty`,
+        `department`,
+        `programme`
+    ),
+    KEY `idx_release_lookup` (
+        `acadyear`,
+        `semester`,
+        `is_published`
+    ),
+    KEY `idx_release_scope_filter` (
+        `faculty`,
+        `department`,
+        `programme`
+    )
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+-- 1) Ensure the permission exists (adjust table/column names if your RBAC tables use prefixes)
+INSERT IGNORE INTO
+    `permissions` (`name`, `description`)
+VALUES (
+        'results.publish',
+        'Publish or unpublish student result slips by academic period and scope'
+    );
+
+-- 1) Insert the permission using `feature` and `slug`
+INSERT IGNORE INTO
+    `permissions` (
+        `feature`,
+        `slug`,
+        `description`
+    )
+VALUES (
+        'results',
+        'results.publish',
+        'Publish or unpublish student result slips by academic period and scope'
+    );
+
+-- 2) Grant results.publish to Admin role (role_id = 4)
+INSERT IGNORE INTO
+    `role_permissions` (`role_id`, `permission_id`)
+SELECT 4, `id`
+FROM `permissions`
+WHERE
+    `slug` = 'results.publish';
