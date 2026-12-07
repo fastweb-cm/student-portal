@@ -87,16 +87,31 @@ $enrollmentYears = range($currentYear, $startYear);
     <!-- END: Custom CSS-->
 
     <style>
-        .signup-bg-wrap {
-            min-height: 100vh;
-            width: 100%;
-            background-image: url('assets/campus.jpg');
-            background-size: cover;
-            background-position: center center;
-            background-repeat: no-repeat;
-            background-attachment: fixed;
-        }
-    </style>
+    /* Photo covers the entire page, however tall the form is */
+    html, body.bg-full-screen-image {
+        min-height: 100%;
+    }
+    body.bg-full-screen-image {
+        background: url('assets/campus.jpg') center center / cover no-repeat fixed !important;
+    }
+
+    /* Remove the theme's own backgrounds and spacing so the photo shows through */
+    .app-content.content,
+    .app-content .content-wrapper,
+    .app-content .content-body {
+        background: transparent !important;
+        margin-left: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* Let the section grow with the form instead of being locked to one screen */
+    .signup-bg-wrap {
+        height: auto !important;
+        min-height: 100vh;
+        background: transparent;
+        padding: 1.5rem 0;
+    }
+</style>
 </head>
 <!-- END: Head-->
 
