@@ -331,7 +331,7 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
 
         $marksRows = [];
         if (isset($link) && $link instanceof mysqli) {
-            $sqlmarks = "SELECT matnum, coursecode, coursetype, ca, exam, datemodified
+            $sqlmarks = "SELECT matnum, coursecode, coursetype, ca, exam, creditvalue, catotal, datemodified
                          FROM tbl_uploadmarks
                          WHERE matnum = '{$safeMatnum}' AND semester = '{$safeSem}' AND acadyear = '{$safeYear}'
                          ORDER BY coursecode";
@@ -428,22 +428,39 @@ $flashErr = isset($_GET['emsg']) ? trim((string) $_GET['emsg']) : '';
                             <?php
                             $coursecode = (string) ($rm->coursecode ?? '');
                             $coursetitle = '';
+                            $lkupCreditValue = 6.0;
+
                             if (isset($link) && $link instanceof mysqli && $coursecode !== '') {
                                 $safeCode = $link->real_escape_string($coursecode);
-                                $resTitle = @$link->query("SELECT ctitle FROM lkup_coursetitle WHERE ccode = '{$safeCode}' LIMIT 1");
+                                $resTitle = @$link->query("SELECT ctitle, creditvalue FROM lkup_coursetitle WHERE ccode = '{$safeCode}' LIMIT 1");
                                 if ($resTitle instanceof mysqli_result) {
                                     $rtit = $resTitle->fetch_object();
                                     $resTitle->free();
-                                    $coursetitle = (string) ($rtit->ctitle ?? '');
+                                    if ($rtit) {
+                                        $coursetitle = (string) ($rtit->ctitle ?? '');
+                                        if (isset($rtit->creditvalue) && $rtit->creditvalue !== null && $rtit->creditvalue !== '' && is_numeric($rtit->creditvalue) && (float) $rtit->creditvalue > 0) {
+                                            $lkupCreditValue = (float) $rtit->creditvalue;
+                                        }
+                                    }
                                 }
                             }
 
                             $coursetype = (string) ($rm->coursetype ?? '');
-                            $creditvalue = 6;
                             $creditscale = 1;
                             $ca = (float) ($rm->ca ?? 0);
                             $exam = (float) ($rm->exam ?? 0);
                             $total = $ca + $exam;
+
+                            // Prioritize tbl_uploadmarks.creditvalue; fallback to lkup_coursetitle.creditvalue only when NULL/empty/<=0
+                            $markCreditValue = (isset($rm->creditvalue) && $rm->creditvalue !== null && $rm->creditvalue !== '' && is_numeric($rm->creditvalue) && (float) $rm->creditvalue > 0)
+                                ? (float) $rm->creditvalue
+                                : null;
+                            $creditvalue = $markCreditValue ?? $lkupCreditValue;
+
+                            // Default catotal is 30 (not 40) when NULL/empty/<=0
+                            $catotal = (isset($rm->catotal) && $rm->catotal !== null && $rm->catotal !== '' && is_numeric($rm->catotal) && (float) $rm->catotal > 0)
+                                ? (float) $rm->catotal
+                                : 30.0;
 
                             if ($total >= 80) {
                                 $grade = 'A';

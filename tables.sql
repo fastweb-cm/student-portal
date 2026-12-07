@@ -284,3 +284,22 @@ WHERE
         'students.view',
         'students.restrict'
     );
+
+ALTER TABLE `tbl_studentcredentials`
+DROP COLUMN `securityquestion1`,
+DROP COLUMN `securityanswer1`,
+DROP COLUMN `securityquestion2`,
+DROP COLUMN `securityanswer2`
+
+ALTER TABLE `tbl_uploadmarks`
+DROP COLUMN `examcode`,
+ADD COLUMN `creditvalue` int NOT NULL DEFAULT '6' AFTER `uploadbatchno`,
+ADD COLUMN `catotal` float NOT NULL DEFAULT '30' AFTER `creditvalue`;
+
+TRUNCATE TABLE `tbl_uploadmarks`;
+
+DROP TABLE student;
+
+DROP TABLE status;
+
+DROP TABLE gender;

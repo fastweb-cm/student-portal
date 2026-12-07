@@ -8,6 +8,7 @@ if (!($_SESSION['auth']['credential'] > 0)) {
 include_once __DIR__ . '/../config/rcs_config.php';
 include_once __DIR__ . '/../model/db.logs.php';
 
+$e = static fn ($val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
 ?>
 <section id="column-selectors" class="resultslip">
     <div class="row">
@@ -19,28 +20,27 @@ include_once __DIR__ . '/../model/db.logs.php';
                     <div class="card-body card-dashboard">
                         <div class="table-responsive">
 
-                            <?php
-
+<?php
 $matnum = $_SESSION['auth']['matnum'];
-$query2 = "SELECT * FROM `tbl_uploadstudents` a WHERE a.matriculationno like '$matnum' and a.matriculationno not in (select matnum from tbl_restrictedstudents where status='restricted') ";
-
+$query2 = "SELECT * FROM `tbl_uploadstudents` a WHERE a.matriculationno LIKE '$matnum' AND a.matriculationno NOT IN (SELECT matnum FROM tbl_restrictedstudents WHERE status='restricted')";
 
 $_SESSION['previewsql'] = $query2;
 
-//get currentacademicyear
-$sqlacadyear = "select concat(startyear,'/',endyear) as acadyear, termid as semester from currentacademicyear where 1 limit 1";
+// Get current academic year & semester
+$sqlacadyear = "SELECT CONCAT(startyear,'/',endyear) AS acadyear, termid AS semester FROM currentacademicyear WHERE 1 LIMIT 1";
 $resultay = mysqli_query($link, $sqlacadyear);
-$ray = mysqli_fetch_object($resultay);
-$acadyear = $ray->acadyear;
-$semester = $ray->semester;
+$ray = $resultay ? mysqli_fetch_object($resultay) : null;
+$acadyear = $ray->acadyear ?? '';
+$semester = (int) ($ray->semester ?? 1);
 
 if (!empty($_SESSION['ses_acadyear'])) {
-    $acadyear = $_SESSION['ses_acadyear']; //use the session as acadyear if it is set
+    $acadyear = $_SESSION['ses_acadyear'];
 }
 
 if (!empty($_GET['s'])) {
-    $semester = (int)$_GET['s'];
+    $semester = (int) $_GET['s'];
 }
+
 switch ($semester) {
     case 1:
         $semesterword = 'First Semester';
@@ -56,112 +56,96 @@ switch ($semester) {
 }
 
 $result = mysqli_query($link, $query2);
-$numrows = mysqli_num_rows($result);
+$numrows = $result ? mysqli_num_rows($result) : 0;
+
 if ($numrows > 0) {
     echo '
-                                <div style="position:fixed; bottom:50%; z-index:999; border-radius:10px 0px 0px 10px; right:5px; background:blue; color:white; padding:5px;">
-                                    <a title="Click to generate, view and print the PDF version of the displayed Slips" style="color:white;" target="_new" href="view/student.pdfresultslip.php?s=' . @$semester . '">Preview PDF</a>
-                                </div>';
+        <div style="position:fixed; bottom:50%; z-index:999; border-radius:10px 0px 0px 10px; right:5px; background:blue; color:white; padding:5px;">
+            <a title="Click to generate, view and print the PDF version of the displayed Slips" style="color:white;" target="_new" href="view/student.pdfresultslip.php?s=' . $semester . '">Preview PDF</a>
+        </div>';
+
     for ($i = 0; $i < $numrows; $i++) {
         $passed = 0;
         $failed = 0;
 
-        $totalgradpt = 0;
-        $totalgpa = 0;
-        $totalcreditearned = 0;
-        $totalcreditattempted = 0;
+        $totalgradpt = 0.0;
+        $totalcreditearned = 0.0;
+        $totalcreditattempted = 0.0;
+
         $rows = mysqli_fetch_object($result);
-        $sn = $i + 1;
         $studentid = $rows->studentid;
-        $matriculationno = $rows->matriculationno;
-        $fullnames = strtoupper($rows->fullnames);
-        $gender = $rows->gender;
-        $admissiondate = $rows->admissiondate;
-        $department = $rows->department;
-        $faculty = $rows->faculty;
-        $programme = $rows->programme;
+        $matriculationno = (string) $rows->matriculationno;
+        $fullnames = strtoupper((string) $rows->fullnames);
+        $gender = strtoupper(trim((string) $rows->gender));
+        $department = (string) $rows->department;
+        $faculty = (string) $rows->faculty;
+        $programme = (string) $rows->programme;
         $optionVal = trim((string) ($rows->option ?? ''));
-        //if first three characters of program is HND then generate hnd results
 
-        // $facultywithdoublespaces = preg_replace('/\s/', ' ', faculty);
-        if (strtolower(substr(trim($programme), 0, 3)) == 'hnd') {
-            $gpascaleon5 = 1;
-            $cascaleon40 = 1;
-        } elseif (strtoupper(substr(trim($faculty), 0, 29)) == 'SCHOOL OF MANAGEMENT SCIENCES') {
-            $gpascaleon5 = 0;
-            $cascaleon40 = 1;
-        } else {
-            $gpascaleon5 = 0;
-            $cascaleon40 = 0;
+        $safeMat = $link->real_escape_string($matriculationno);
+        $safeSem = $link->real_escape_string((string) $semester);
+        $safeYear = $link->real_escape_string($acadyear);
+        $sqlmarks = "SELECT * FROM tbl_uploadmarks WHERE matnum='{$safeMat}' AND semester='{$safeSem}' AND acadyear='{$safeYear}' ORDER BY coursecode";
+
+        $marksList = [];
+        $ca_on = 30.0;
+        $resultmarks = mysqli_query($link, $sqlmarks);
+        if ($resultmarks instanceof mysqli_result) {
+            while ($mRow = mysqli_fetch_object($resultmarks)) {
+                $marksList[] = $mRow;
+                if (isset($mRow->catotal) && $mRow->catotal !== null && $mRow->catotal !== '' && is_numeric($mRow->catotal) && (float) $mRow->catotal > 0) {
+                    $ca_on = (float) $mRow->catotal;
+                }
+            }
+            mysqli_free_result($resultmarks);
         }
+        $exam_on = 100.0 - $ca_on;
 
+        $caHeaderLabel = (fmod($ca_on, 1.0) === 0.0) ? (string) (int) $ca_on : (string) $ca_on;
+        $examHeaderLabel = (fmod($exam_on, 1.0) === 0.0) ? (string) (int) $exam_on : (string) $exam_on;
 
-        $dob = $rows->dob;
-        $pob = $rows->pob;
-        $password = $rows->password;
-
-        if ($cascaleon40) {
-            $ca_on = '40';
-            $exam_on = '60';
-        } else {
-            $ca_on = '30';
-            $exam_on = '70';
-        }
-
-        echo ' <table border="0" width="98%" class="gradingframe" style="margin-bottom:8px;">
-                                    <tr>
-                                        <td width="2%">
-                                        </td>
-                                        <td width="50%" valign="top">
-                                            <h3 style="margin-bottom:4px;">HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
-                                            <p style="margin-left:0; font-size:0.9em; line-height:1.45; margin-bottom:0;">
-                                            P.O Box 77, BOKOKO, BUEA<br/>
-                                            TEL: (237) 3332 24 75 / 3332 25 58 FAX: 3332 25 66<br/><br/>
-
-                                            <b>RESULT SLIP FOR ' . htmlspecialchars((string) strip_tags((string) $programme), ENT_QUOTES, 'UTF-8') . '</b><br/>
-                                            ACADEMIC YEAR ' . htmlspecialchars((string) $acadyear, ENT_QUOTES, 'UTF-8') . '<br/>
-                                            ' . htmlspecialchars((string) $semesterword, ENT_QUOTES, 'UTF-8') . '
-                                            </p>
-                                        
-                                        </td>
-                                        <td width="10%" valign="middle" align="center">
-                                            <img src="assets/img/huib-logo.jpeg" alt="HUIB Logo" style="width:95px; height:auto; object-fit:contain;" />
-                                        </td>
-                                        <td align="right" width="38%" valign="top">
-                                        <table style="border-collapse:collapse; font-size:0.8em;" border="1" cellpadding="3">
-                                        <tbody>
-                                        <tr>
-                                        <th colspan="3">GRADE SYSTEM</th>
-                                        </tr>
-                                        <tr>
-                                        <td>Grade/Point</td>
-                                        <td>Score</td>
-                                        <td>Remark</td>
-                                        </tr>
-                                        <tr>';
-        if (!$gpascaleon5) {
-            echo '<td>A 4.0GP<br />B+ 3.5GP<br />B 3.0GP<br />C+ 2.5GP<br />C 2.0GP<br />D+ 1.5GP<br />D 1.0GP<br />F 0.0GP</td>
-                                        <td>80-100%<br />70-79%<br />60-69%<br />55-59%<br />50-54%<br />45-49%<br />40-44%<br />00-39%</td>
-                                        <td>Excellent<br />Very Good<br />Good<br />Fair<br />Average<br />Below Average<br />Poor<br />Fail</td>
-                                        ';
-        } else {
-            echo '<td>A 5.0GP<br />B 4.0GP<br />C 3.0GP<br />D 2.5GP<br />E 1.0GP<br />F 0.0GP</td>
-                                            <td>80-100%<br />70-79%<br />60-69%<br />50-59%<br />40-49%<br />00-39%</td>
-                                            <td>Excellent<br />Very Good<br />Good<br />Pass<br />Fail<br />Fail</td>
-                                            ';
-        }
-
-        echo '</tr>
-                                        </tbody>
-                                        </table>
-                                        </td>
-                                    </tr>
-                                </table>
-                                                        ';
+        echo '
+        <table border="0" width="98%" class="gradingframe" style="margin-bottom:8px;">
+            <tr>
+                <td width="2%"></td>
+                <td width="50%" valign="top">
+                    <h3 style="margin-bottom:4px;">HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
+                    <p style="margin-left:0; font-size:0.9em; line-height:1.45; margin-bottom:0;">
+                        P.O Box 77, BOKOKO, BUEA<br/>
+                        TEL: (237) 3332 24 75 / 3332 25 58 FAX: 3332 25 66<br/><br/>
+                        <b>RESULT SLIP FOR ' . $e(strip_tags($programme)) . '</b><br/>
+                        ACADEMIC YEAR ' . $e($acadyear) . '<br/>
+                        ' . $e($semesterword) . '
+                    </p>
+                </td>
+                <td width="10%" valign="middle" align="center">
+                    <img src="assets/img/huib-logo.jpeg" alt="HUIB Logo" style="width:95px; height:auto; object-fit:contain;" />
+                </td>
+                <td align="right" width="38%" valign="top">
+                    <table style="border-collapse:collapse; font-size:0.8em;" border="1" cellpadding="3">
+                        <tbody>
+                            <tr>
+                                <th colspan="3">GRADE SYSTEM</th>
+                            </tr>
+                            <tr>
+                                <td>Grade/Point</td>
+                                <td>Score</td>
+                                <td>Remark</td>
+                            </tr>
+                            <tr>
+                                <td>A 4.0GP<br />B+ 3.5GP<br />B 3.0GP<br />C+ 2.5GP<br />C 2.0GP<br />D+ 1.5GP<br />D 1.0GP<br />F 0.0GP</td>
+                                <td>80-100%<br />70-79%<br />60-69%<br />55-59%<br />50-54%<br />45-49%<br />40-44%<br />00-39%</td>
+                                <td>Excellent<br />Very Good<br />Good<br />Fair<br />Average<br />Below Average<br />Poor<br />Fail</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </td>
+            </tr>
+        </table>';
 
         $studentTel = trim((string) ($_SESSION['auth']['tel'] ?? ''));
         if ($studentTel === '' && isset($link) && $link instanceof mysqli) {
-            $safeMatTel = $link->real_escape_string((string) $matriculationno);
+            $safeMatTel = $link->real_escape_string($matriculationno);
             $resTel = @$link->query("SELECT tel FROM tbl_studentcredentials WHERE LOWER(matnum) = LOWER('{$safeMatTel}') LIMIT 1");
             if ($resTel instanceof mysqli_result) {
                 $rTel = $resTel->fetch_object();
@@ -172,130 +156,98 @@ if ($numrows > 0) {
             }
         }
 
-        echo '<hr style="margin:6px 0;"/><table border="0" width="100%" style="font-size:0.9em; line-height:1.45; margin-bottom:6px;">
-                                    <tr>
-                                        <td colspan="3"><strong>STUDENT\'S NAME:</strong> ' . htmlspecialchars((string) $fullnames, ENT_QUOTES, 'UTF-8') . '</td>
-                                    </tr>
-                                    <tr>
-                                        <td width="20%" style="padding-top:3px; white-space:nowrap;"><strong>REG#:</strong> ' . htmlspecialchars((string) $matriculationno, ENT_QUOTES, 'UTF-8') . '</td>
-                                        <td width="15%" style="padding-top:3px; white-space:nowrap;"><strong>GENDER:</strong> ' . htmlspecialchars((string) $gender, ENT_QUOTES, 'UTF-8') . '</td>
-                                        <td width="50%" style="padding-top:3px;"><strong>OPTION:</strong> ' . htmlspecialchars($optionVal !== '' ? $optionVal : 'N/A', ENT_QUOTES, 'UTF-8') . '</td>
-                                        <td width="15%" style="padding-top:3px;"><strong>TEL:</strong> ' . htmlspecialchars($studentTel !== '' ? $studentTel : 'N/A', ENT_QUOTES, 'UTF-8') . '</td>
-                                    </tr>
-                                </table><hr style="margin:6px 0 10px 0;"/>';
+        echo '
+        <hr style="margin:6px 0;"/>
+        <table border="0" width="100%" style="font-size:0.9em; line-height:1.45; margin-bottom:6px;">
+            <tr>
+                <td colspan="4"><strong>STUDENT\'S NAME:</strong> ' . $e($fullnames) . '</td>
+            </tr>
+            <tr>
+                <td width="20%" style="padding-top:3px; white-space:nowrap;"><strong>REG#:</strong> ' . $e($matriculationno) . '</td>
+                <td width="15%" style="padding-top:3px; white-space:nowrap;"><strong>GENDER:</strong> ' . $e($gender !== '' ? $gender : 'N/A') . '</td>
+                <td width="45%" style="padding-top:3px;"><strong>OPTION:</strong> ' . $e($optionVal !== '' ? $optionVal : 'N/A') . '</td>
+                <td width="20%" style="padding-top:3px; white-space:nowrap;"><strong>TEL:</strong> ' . $e($studentTel !== '' ? $studentTel : 'N/A') . '</td>
+            </tr>
+        </table>
+        <hr style="margin:6px 0 10px 0;"/>';
 
-        echo '<table border="1" cellpadding="4" width="100%">';
+        echo '
+        <table border="1" cellpadding="4" width="100%" style="border-collapse:collapse;">
+            <thead>
+                <tr>
+                    <th align="left">Course Code</th>
+                    <th align="left">Course Title</th>
+                    <th align="center">Type</th>
+                    <th align="center">CV</th>
+                    <th align="right">CA /' . $e($caHeaderLabel) . '</th>
+                    <th align="right">Exam /' . $e($examHeaderLabel) . '</th>
+                    <th align="right">Total</th>
+                    <th align="center">Grade</th>
+                </tr>
+            </thead>
+            <tbody>';
 
-        $sqlmarks = "select * from tbl_uploadmarks where matnum='$matriculationno' and semester='$semester' and acadyear='$acadyear' order by coursecode";
-        //echo $sqlmarks; exit;
-        echo '                          
-                                                      
-                                    <tr>
-                                    <td><b>Course Code</b></td>
-                                    <td><b>Course Title</b></td>
-                                        <td align="center"><b>Type</b></td>
-                                        <td align="center"><b>CV</b></td>
-                                        <td align="right"><b>CA /' . $ca_on . '</b></td>
-                                        <td align="right"><b>Exam /' . $exam_on . '</b></td>
-                                        <td align="right"><b>Total</b></td>
-                                        <td align="center"><b>Grade</b></td>
-                                    </tr>';
-
-        $resultmarks = mysqli_query($link, $sqlmarks);
         $numcourses = 0;
-        while ($rm = mysqli_fetch_object($resultmarks)) {
-            $matnum = $rm->matnum;
-            $coursecode = $rm->coursecode;
-            //get title
-            $sqltitle = "select ctitle,creditvalue from lkup_coursetitle where ccode='$coursecode'";
-            $resulttitle = mysqli_query($link, $sqltitle);
-            $rtit = mysqli_fetch_object($resulttitle);
-            $coursetitle = @strtoupper($rtit->ctitle);
-            $creditvalue = @$rtit->creditvalue;
-            $coursetype = $rm->coursetype;
 
-            if (empty($creditvalue)) {
-                $creditvalue = 6;
+        foreach ($marksList as $rm) {
+            $coursecode = (string) ($rm->coursecode ?? '');
+            $coursetitle = '';
+            $lkupCreditValue = 6.0;
+
+            if ($coursecode !== '') {
+                $safeCode = $link->real_escape_string($coursecode);
+                $resulttitle = mysqli_query($link, "SELECT ctitle, creditvalue FROM lkup_coursetitle WHERE ccode='{$safeCode}' LIMIT 1");
+                $rtit = $resulttitle ? mysqli_fetch_object($resulttitle) : null;
+                if ($resulttitle instanceof mysqli_result) {
+                    mysqli_free_result($resulttitle);
+                }
+                if ($rtit) {
+                    $coursetitle = strtoupper((string) ($rtit->ctitle ?? ''));
+                    if (isset($rtit->creditvalue) && $rtit->creditvalue !== null && $rtit->creditvalue !== '' && is_numeric($rtit->creditvalue) && (float) $rtit->creditvalue > 0) {
+                        $lkupCreditValue = (float) $rtit->creditvalue;
+                    }
+                }
             }
 
-            $creditscale = 1; //assumption. To be loaded from db
-            $ca = $rm->ca;
-            $exam = $rm->exam;
+            $coursetype = (string) ($rm->coursetype ?? '');
+            $creditscale = 1.0;
+            $ca = (float) ($rm->ca ?? 0);
+            $exam = (float) ($rm->exam ?? 0);
             $total = $ca + $exam;
-            $datemodified = $rm->datemodified;
 
-            $credval = isset($rm->creditvalue) ? (float) $rm->creditvalue : 0.0;
-            $catotal = isset($rm->catotal) ? (float) $rm->catotal : 0.0;
-            if ($catotal <= 0) {
-                $catotal = 40.0; // assume 40 for ca by default
-            }
-            if ($credval > 0) {
-                $creditvalue = $credval;
-            }
+            // Prioritize tbl_uploadmarks.creditvalue; fallback to lkup_coursetitle.creditvalue only when NULL/empty/<=0
+            $markCreditValue = (isset($rm->creditvalue) && $rm->creditvalue !== null && $rm->creditvalue !== '' && is_numeric($rm->creditvalue) && (float) $rm->creditvalue > 0)
+                ? (float) $rm->creditvalue
+                : null;
+            $creditvalue = $markCreditValue ?? $lkupCreditValue;
 
-            if ($ca_on != $catotal) {
-                $appendtoca = '/'.$catotal;
-                $appendtoexam = '/'.(100 - $catotal);
+            if ($total >= 80) {
+                $grade = 'A';
+                $gradept = 4.0;
+            } elseif ($total >= 70) {
+                $grade = 'B+';
+                $gradept = 3.5;
+            } elseif ($total >= 60) {
+                $grade = 'B';
+                $gradept = 3.0;
+            } elseif ($total >= 55) {
+                $grade = 'C+';
+                $gradept = 2.5;
+            } elseif ($total >= 50) {
+                $grade = 'C';
+                $gradept = 2.0;
+            } elseif ($total >= 45) {
+                $grade = 'D+';
+                $gradept = 1.5;
+                $creditscale = 0.0;
+            } elseif ($total >= 40) {
+                $grade = 'D';
+                $gradept = 1.0;
+                $creditscale = 0.0;
             } else {
-                $appendtoca = '';
-                $appendtoexam = '';
-
-            }//add catotal if it is different from that in heading
-
-
-
-
-            if (!$gpascaleon5) { //for programs scaled on 4 gpa
-                if ($total >= 80) {
-                    $grade = 'A';
-                    $gradept = 4.0;
-                } elseif ($total >= 70) {
-                    $grade = 'B+';
-                    $gradept = 3.5;
-                } elseif ($total >= 60) {
-                    $grade = 'B';
-                    $gradept = 3.0;
-                } elseif ($total >= 55) {
-                    $grade = 'C+';
-                    $gradept = 2.5;
-                } elseif ($total >= 50) {
-                    $grade = 'C';
-                    $gradept = 2.0;
-                } elseif ($total >= 45) {
-                    $grade = 'D+';
-                    $gradept = 1.5;
-                    $creditscale = 0; //credits not earned
-                } elseif ($total >= 40) {
-                    $grade = 'D';
-                    $gradept = 1.0;
-                    $creditscale = 0; //credits not earned
-                } else {
-                    $grade = 'F';
-                    $gradept = 0.0;
-                    $creditscale = 0; //credits not earned
-                }
-            } else { //for hnd scaled of 5
-                if ($total >= 80) {
-                    $grade = 'A';
-                    $gradept = 5.0;
-                } elseif ($total >= 70) {
-                    $grade = 'B';
-                    $gradept = 4.0;
-                } elseif ($total >= 60) {
-                    $grade = 'C';
-                    $gradept = 3.0;
-                } elseif ($total >= 50) {
-                    $grade = 'D';
-                    $gradept = 2.5;
-                } elseif ($total >= 40) {
-                    $grade = 'E';
-                    $gradept = 1.0;
-                    $creditscale = 0; //credits not earned
-                } else {
-                    $grade = 'F';
-                    $gradept = 0.0;
-                    $creditscale = 0; //credits not earned
-                }
+                $grade = 'F';
+                $gradept = 0.0;
+                $creditscale = 0.0;
             }
 
             if ($total >= 50) {
@@ -307,60 +259,59 @@ if ($numrows > 0) {
             $totalgradpt += $gradept * $creditvalue;
             $totalcreditattempted += $creditvalue;
             $totalcreditearned += $creditvalue * $creditscale;
-
             $numcourses++;
 
-            echo '<tr>
-                                                            <td>' . $coursecode . '</td>
-                                                            <td>' . $coursetitle . '</td>
-                                                            <td><center>' . $coursetype . '</center></td>
-                                                            <td><center>' . $creditvalue . '</center></td>
-                                                            <td align="right">' . number_format($ca, 1) .$appendtoca. '</td>
-                                                            <td align="right">' . number_format($exam, 1) .$appendtoexam. '</td>
-                                                            <td align="right">' . number_format($total, 1) . '</td>
-                                                            <td align="center">' . $grade . '</td>
-                                                           
-                                                        </tr>';
+            echo '
+            <tr>
+                <td align="left">' . $e($coursecode) . '</td>
+                <td align="left">' . $e($coursetitle) . '</td>
+                <td align="center">' . $e($coursetype) . '</td>
+                <td align="center">' . $e((string) $creditvalue) . '</td>
+                <td align="right">' . number_format($ca, 1) . '</td>
+                <td align="right">' . number_format($exam, 1) . '</td>
+                <td align="right">' . number_format($total, 1) . '</td>
+                <td align="center">' . $e($grade) . '</td>
+            </tr>';
         }
-        // $gpa = $totalgradpt / $totalcreditattempted;
-        echo '<tr>
-                                                            <td colspan="3" align="right">
-                                                            Number of Courses Registered:<br/>
-                                                            Number of Courses Passed:
-                                                            </td>
-                                                            <td colspan="2">
-                                                            <b>' . $numcourses . '</b><br/>
-                                                            <b>' . $passed . '</b>
-                                                            </td>
-                                                            <td colspan="3" align="right">
-                                                              
-                                                            </td>
-                         
-                                                          
-                                                        </tr>';
-        echo  '</table><br/></br>';
 
+        $gpa = $totalcreditattempted > 0 ? ($totalgradpt / $totalcreditattempted) : 0.0;
 
-        echo '                   </div>
-</div>
-</div>
-</div>
-</div>
-</div>
+        echo '
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="3" align="right">
+                        <strong>Number of Courses Registered:</strong><br/>
+                        <strong>Number of Courses Passed:</strong><br/>
+                        <strong>GPA:</strong>
+                    </td>
+                    <td colspan="2" align="left">
+                        <b>' . $numcourses . '</b><br/>
+                        <b>' . $passed . '</b><br/>
+                        <b>' . number_format($gpa, 2) . '</b>
+                    </td>
+                    <td colspan="3" align="right"></td>
+                </tr>
+            </tfoot>
+        </table><br/><br/>';
+
+        echo '
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </section>
 <div class="pageseparator"></div>
-';
-
-        echo '<section id="column-selectors">
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header">
-                   </div>
-            <div class="card-content">
-                <div class="card-body card-dashboard">
-                     <div class="table-responsive">
-                      ';
+<section id="column-selectors">
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header"></div>
+                <div class="card-content">
+                    <div class="card-body card-dashboard">
+                        <div class="table-responsive">';
     }
 } else {
     $safeMat = isset($link) && $link instanceof mysqli
@@ -393,7 +344,7 @@ if ($numrows > 0) {
                         <div class="font-weight-bold text-dark">Results Viewing Restricted</div>
                         <div class="small text-muted mt-25">
                             <strong>Reason:</strong> <span class="text-danger font-weight-bold">'
-                            . htmlspecialchars($restrictionReason !== '' ? $restrictionReason : 'Please contact administration.', ENT_QUOTES, 'UTF-8')
+                            . $e($restrictionReason !== '' ? $restrictionReason : 'Please contact administration.')
                             . '</span>
                         </div>
                     </div>
@@ -404,16 +355,14 @@ if ($numrows > 0) {
                 <i class="feather icon-inbox text-muted d-block mb-1" style="font-size: 1.6rem;"></i>
                 <div class="font-weight-bold text-dark">No Results Available Yet</div>
                 <div class="small text-muted mt-25">'
-                    . htmlspecialchars((string) $semesterword, ENT_QUOTES, 'UTF-8')
+                    . $e($semesterword)
                     . ' &bull; '
-                    . htmlspecialchars((string) $acadyear, ENT_QUOTES, 'UTF-8')
+                    . $e($acadyear)
                     . '</div>
               </div>';
     }
 }
 ?>
-
-
                         </div>
                     </div>
                 </div>
@@ -422,7 +371,7 @@ if ($numrows > 0) {
     </div>
 </section>
 <?php
-$logs  = new logs();
+$logs = new logs();
 $logs->category = 'Student Resultslip';
 $logs->description = $matnum . ' view resultslip';
 $logs->datetime = date('Y-m-d H:i:s');

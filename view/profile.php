@@ -250,7 +250,6 @@ unset($_SESSION['profile_pwd_draft']);
                             <div class="col-sm-6 mb-1"><strong>Position Held:</strong> <?= $cleanText((string) ($profile['positionheld'] ?? '')) ?></div>
                             <div class="col-sm-6 mb-1"><strong>Email:</strong> <?= $cleanText((string) ($profile['email'] ?? '')) ?></div>
                             <div class="col-sm-6 mb-1"><strong>Telephone:</strong> <?= $cleanText((string) ($profile['telephone'] ?? '')) ?></div>
-                            <div class="col-sm-6 mb-1"><strong>School Code:</strong> <?= $cleanText((string) ($profile['associatedschoolcode'] ?? '')) ?></div>
                             <div class="col-sm-6 mb-1"><strong>Login Access:</strong> <?= ((int) ($profile['canlogin'] ?? 0)) === 1 ? 'Enabled' : 'Disabled' ?></div>
                         </div>
                     <?php endif; ?>

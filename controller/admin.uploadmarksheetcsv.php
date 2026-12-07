@@ -102,23 +102,27 @@ while (($data = fgetcsv($handle, 1000, ',')) !== false) {
     }
 
     $sn++;
-    if ($sn === 1 && count($data) !== 10) {
+    if ($sn === 1 && count($data) !== 11) {
         $co = count($data);
         fclose($handle);
-        header('Location: ../dashboard.php?m=uploadmarks&emsg=' . urlencode("CSV file being uploaded has invalid number of columns! ({$co} instead of 10)"));
+        header('Location: ../dashboard.php?m=uploadmarks&emsg=' . urlencode("CSV file being uploaded has invalid number of columns! ({$co} instead of 11)"));
         exit;
     }
 
     $rawMatnum = trim((string) ($data[0] ?? ''));
     $rawCcode = trim((string) ($data[1] ?? ''));
-    $rawCoursetype = trim((string) ($data[2] ?? ''));
+    $rawCoursetype = trim((string) ($data[2] ?? 'C'));
     $rawCa = trim((string) ($data[3] ?? '0'));
     $rawExam = trim((string) ($data[4] ?? '0'));
-    $rawExamcode = trim((string) ($data[5] ?? ''));
-    $rawAcadyear = trim((string) ($data[6] ?? ''));
-    $rawSemester = trim((string) ($data[7] ?? ''));
-    $rawCreated = $normalizeDate((string) ($data[8] ?? ''));
-    $rawModified = $normalizeDate((string) ($data[9] ?? ''));
+    $rawCreditValue = trim((string) ($data[5] ?? ''));
+    $rawCaTotal = trim((string) ($data[6] ?? ''));
+    $rawAcadyear = trim((string) ($data[7] ?? ''));
+    $rawSemester = trim((string) ($data[8] ?? '1'));
+    $rawCreated = $normalizeDate((string) ($data[9] ?? ''));
+    $rawModified = $normalizeDate((string) ($data[10] ?? ''));
+
+    $creditValInt = ($rawCreditValue !== '' && is_numeric($rawCreditValue)) ? max(1, (int) $rawCreditValue) : 6;
+    $caTotalFloat = ($rawCaTotal !== '' && is_numeric($rawCaTotal) && (float) $rawCaTotal > 0) ? (float) $rawCaTotal : 40.0;
 
     if ($rawMatnum === '' || $rawCcode === '') {
         $error[] = $data;
@@ -129,18 +133,17 @@ while (($data = fgetcsv($handle, 1000, ',')) !== false) {
 
     $matnum = $link->real_escape_string($rawMatnum);
     $coursecode = $link->real_escape_string($rawCcode);
-    $coursetype = $link->real_escape_string($rawCoursetype);
-    $ca = $link->real_escape_string($rawCa);
-    $exam = $link->real_escape_string($rawExam);
-    $examcode = $link->real_escape_string($rawExamcode);
+    $coursetype = $link->real_escape_string($rawCoursetype !== '' ? $rawCoursetype : 'C');
+    $ca = $link->real_escape_string($rawCa !== '' ? $rawCa : '0');
+    $exam = $link->real_escape_string($rawExam !== '' ? $rawExam : '0');
     $acadyear = $link->real_escape_string($rawAcadyear);
-    $semester = $link->real_escape_string($rawSemester);
+    $semester = $link->real_escape_string($rawSemester !== '' ? $rawSemester : '1');
     $datecreated = $link->real_escape_string($rawCreated);
     $datemodified = $link->real_escape_string($rawModified);
     $safeBatch = $link->real_escape_string($batchno);
 
-    $sql = "INSERT INTO `tbl_uploadmarks` (`matnum`, `coursecode`, `coursetype`, `ca`, `exam`, `examcode`, `acadyear`, `semester`, `datecreated`, `datemodified`, `uploadbatchno`)
-            VALUES ('{$matnum}', '{$coursecode}', '{$coursetype}', '{$ca}', '{$exam}', '{$examcode}', '{$acadyear}', '{$semester}', '{$datecreated}', '{$datemodified}', '{$safeBatch}')";
+    $sql = "INSERT INTO `tbl_uploadmarks` (`matnum`, `coursecode`, `coursetype`, `ca`, `exam`, `creditvalue`, `catotal`, `acadyear`, `semester`, `datecreated`, `datemodified`, `uploadbatchno`)
+            VALUES ('{$matnum}', '{$coursecode}', '{$coursetype}', '{$ca}', '{$exam}', {$creditValInt}, {$caTotalFloat}, '{$acadyear}', '{$semester}', '{$datecreated}', '{$datemodified}', '{$safeBatch}')";
 
     $insertedRow = false;
     try {
@@ -164,9 +167,11 @@ while (($data = fgetcsv($handle, 1000, ',')) !== false) {
                           SET `coursetype` = '{$coursetype}',
                               `ca` = '{$ca}',
                               `exam` = '{$exam}',
-                              `examcode` = '{$examcode}',
+                              `creditvalue` = {$creditValInt},
+                              `catotal` = {$caTotalFloat},
                               `datecreated` = '{$datecreated}',
-                              `datemodified` = '{$datemodified}'
+                              `datemodified` = '{$datemodified}',
+                              `uploadbatchno` = '{$safeBatch}'
                           WHERE `matnum` = '{$matnum}'
                             AND `coursecode` = '{$coursecode}'
                             AND `acadyear` = '{$acadyear}'
@@ -174,12 +179,6 @@ while (($data = fgetcsv($handle, 1000, ',')) !== false) {
             $resUp = @$link->query($sqlupdate);
             if ($resUp !== false && $link->affected_rows >= 0) {
                 if ($link->affected_rows > 0) {
-                    @$link->query("UPDATE `tbl_uploadmarks`
-                                   SET `updatebatchno` = '{$safeBatch}'
-                                   WHERE `matnum` = '{$matnum}'
-                                     AND `coursecode` = '{$coursecode}'
-                                     AND `acadyear` = '{$acadyear}'
-                                     AND `semester` = '{$semester}'");
                     $updated++;
                 } else {
                     $unmodified++;
