@@ -16,7 +16,7 @@
                                 <h3>About Product</h3>
                                 <p class="p-2">
                                     Welcome, to AcadPack Ultra. This Software is Licensed, and intended to be used to manage the Student Results and other Academic Activities of
-                                    Biaka University Institute of Buea.
+                                    Hibmat University Institute of Buea.
                                 </p>
                                 <p>
                                     Thank you for choosing AcadPack Ultra, <Br />Designed by <a href="http://www.fastwebcm.com">FastWEB Cameroon</a>, Buea - S.W. Region

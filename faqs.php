@@ -154,7 +154,7 @@ if (session_status() === PHP_SESSION_NONE) {
                                                         You must enter the exact email address previously registered on the university's online platform(s). When a mismatch occurs, the system displays a masked hint of the expected email address associated with your matricule number.
                                                     </p>
                                                     <p class="mb-50">
-                                                        If you do not recognize or no longer have access to that email, contact support via <a href="mailto:myresult@biakahc.org">myresult@biakahc.org</a> or use the live chat on this page with your matricule number and active email address.
+                                                        If you do not recognize or no longer have access to that email, contact support via <a href="mailto:itconsultant@hibmat.cm">portal.hibmat.cm</a> or use the live chat on this page with your matricule number and active email address.
                                                     </p>
                                                     <div class="alert alert-light border mb-0 small" style="color: #343a40;">
                                                         <strong>Tip:</strong> Check the characters in your matricule number carefully—matricules typically use the digit zero (<strong>0</strong>) rather than the capital letter oh (<strong>O</strong>).
@@ -183,7 +183,7 @@ if (session_status() === PHP_SESSION_NONE) {
                                                         Activation emails usually arrive within <strong>1 to 15 minutes</strong>, though occasionally delivery can take up to 30 minutes. Please check your <strong>Spam / Junk</strong> folder if it does not appear in your inbox.
                                                     </p>
                                                     <p class="mb-0">
-                                                        If you no longer have access to your registered email inbox, email <a href="mailto:myresult@biakahc.org">myresult@biakahc.org</a> or message us via live chat with your <strong>matricule number</strong>, <strong>old email</strong>, and <strong>new email</strong>.
+                                                        If you no longer have access to your registered email inbox, email <a href="mailto:itconsultant@hibmat.cm">portal.hibmat.cm</a> or message us via live chat with your <strong>matricule number</strong>, <strong>old email</strong>, and <strong>new email</strong>.
                                                     </p>
                                                 </div>
                                             </div>
@@ -263,14 +263,14 @@ if (session_status() === PHP_SESSION_NONE) {
                                     </div>
 
                                     <div id="faq-no-results" class="alert alert-info mt-1 mb-0 d-none">
-                                        No matching FAQ found. Try another keyword or contact <a href="mailto:myresult@biakahc.org">myresult@biakahc.org</a>.
+                                        No matching FAQ found. Try another keyword or contact <a href="mailto:itconsultant@hibmat.cm">portal.hibmat.cm</a>.
                                     </div>
                                 </div>
                             </div>
 
                             <div class="card-footer bg-light d-flex flex-wrap justify-content-between align-items-center">
                                 <span class="small" style="color: #495057;">
-                                    Still need help? Email <a href="mailto:myresult@biakahc.org" class="font-weight-bold">myresult@biakahc.org</a> or use live chat.
+                                    Still need help? Email <a href="mailto:itconsultant@hibmat.cm" class="font-weight-bold">portal.hibmat.cm</a> or use live chat.
                                 </span>
                                 <a href="index.php" class="small font-weight-bold">Return to Login &rarr;</a>
                             </div>
