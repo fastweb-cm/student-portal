@@ -280,8 +280,10 @@ if ($numrows > 0) {
         ]);
 
         $slipCode = (string) ($slipIssued['verification_code'] ?? '');
-        $slipVerifyUrl = (string) ($slipIssued['verify_url'] ?? buildSlipVerificationUrl($slipCode));
-        $qrImgSrc = $slipCode !== '' ? generateQrCodePngBase64($slipCode, 128) : null;
+        $slipVerifyUrl = (string) ($slipIssued['verify_url'] ?? ($slipCode !== '' ? buildSlipVerificationUrl($slipCode) : ''));
+        $qrImgSrc = $slipVerifyUrl !== ''
+            ? generateQrCodePngBase64($slipVerifyUrl, 160)
+            : ($slipCode !== '' ? generateQrCodePngBase64($slipCode, 160) : null);
 
         $qrCellHtml = $qrImgSrc
             ? '<img src="' . $e($qrImgSrc) . '" alt="Slip QR Code" style="width:92px; height:92px; object-fit:contain;" />'

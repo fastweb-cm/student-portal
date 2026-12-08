@@ -521,8 +521,10 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
             ]);
 
             $slipCode = (string) ($slipIssued['verification_code'] ?? '');
-            $slipVerifyUrl = (string) ($slipIssued['verify_url'] ?? buildSlipVerificationUrl($slipCode));
-            $qrImgSrc = $slipCode !== '' ? generateQrCodePngBase64($slipCode, 128) : null;
+            $slipVerifyUrl = (string) ($slipIssued['verify_url'] ?? ($slipCode !== '' ? buildSlipVerificationUrl($slipCode) : ''));
+            $qrImgSrc = $slipVerifyUrl !== ''
+                ? generateQrCodePngBase64($slipVerifyUrl, 160)
+                : ($slipCode !== '' ? generateQrCodePngBase64($slipCode, 160) : null);
         }
         ?>
 
