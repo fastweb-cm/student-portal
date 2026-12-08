@@ -97,20 +97,39 @@ if (!$students) {
 // ---- Helpers --------------------------------------------------------------
 $courseCache = [];
 $lookupCourse = static function (string $code) use ($link, &$courseCache): array {
-    if (isset($courseCache[$code])) {
-        return $courseCache[$code];
+    $cleanCode = strtoupper(trim($code));
+    if (isset($courseCache[$cleanCode])) {
+        return $courseCache[$cleanCode];
     }
+
     $out = ['title' => '', 'cv' => 6.0];
-    if ($code !== '') {
-        $row = slipDbRow($link, "SELECT ctitle, creditvalue FROM lkup_coursetitle WHERE ccode = '" . slipDbEsc($link, $code) . "' LIMIT 1");
+    if ($cleanCode !== '') {
+        $escExact = slipDbEsc($link, $cleanCode);
+        $row = slipDbRow(
+            $link,
+            "SELECT ctitle, creditvalue FROM lkup_coursetitle
+             WHERE UPPER(TRIM(ccode)) = '{$escExact}' LIMIT 1"
+        );
+
+        if (!$row) {
+            $compactCode = str_replace(' ', '', $cleanCode);
+            $escCompact  = slipDbEsc($link, $compactCode);
+            $row = slipDbRow(
+                $link,
+                "SELECT ctitle, creditvalue FROM lkup_coursetitle
+                 WHERE REPLACE(UPPER(TRIM(ccode)), ' ', '') = '{$escCompact}' LIMIT 1"
+            );
+        }
+
         if ($row) {
-            $out['title'] = strtoupper((string) ($row['ctitle'] ?? ''));
+            $out['title'] = strtoupper(trim((string) ($row['ctitle'] ?? '')));
             if (is_numeric($row['creditvalue'] ?? null) && (float) $row['creditvalue'] > 0) {
                 $out['cv'] = (float) $row['creditvalue'];
             }
         }
     }
-    return $courseCache[$code] = $out;
+
+    return $courseCache[$cleanCode] = $out;
 };
 
 $lookupTel = static function (string $mat) use ($link): string {
