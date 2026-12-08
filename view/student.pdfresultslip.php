@@ -284,10 +284,9 @@ while ($stu = $result->fetch_object()) {
                 'issued_by_type'    => ((int) ($_SESSION['aid'] ?? 0) > 0) ? 'admin' : 'student',
                 'issued_by_id'      => (string) ($_SESSION['aid'] ?? $_SESSION['auth']['matnum'] ?? $_SESSION['matnum'] ?? ''),
             ]);
-            $vcode = (string) ($issued['verification_code'] ?? '');
-            if ($vcode !== '') {
-                $qrSrc = generateQrCodePngBase64($vcode, 128);
-            }
+            $vcode     = (string) ($issued['verification_code'] ?? '');
+            $verifyUrl = $vcode !== '' ? buildSlipVerificationUrl($vcode) : '';
+            $qrSrc     = $verifyUrl !== '' ? generateQrCodePngBase64($verifyUrl, 160) : null;
         } catch (Throwable $ex) {
             $qrSrc = null;
         }
@@ -312,6 +311,7 @@ while ($stu = $result->fetch_object()) {
         'logoSrc'      => $logoSrc,
         'qrSrc'        => $qrSrc,
         'vcode'        => $vcode,
+        'verifyUrl'   => $verifyUrl,
         'caOn'         => $caOn,
         'examOn'       => 100.0 - $caOn,
         'rows'         => $rows,

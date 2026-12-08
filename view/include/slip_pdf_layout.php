@@ -8,7 +8,7 @@
  * Slip data array ($d) keys:
  *   programme, acadyear, semesterword, fullnames, mat, gender, option,
  *   tel (string|null), logoSrc (string), qrSrc (string|null), vcode (string),
- *   caOn (float), examOn (float),
+ *   verifyUrl (string|null), caOn (float), examOn (float),
  *   rows  => list of [code, title, type, cv(float), ca(float), exam(float), total(float), grade, creditEarned(float)]
  *   count (int), passed (int), attempted (float), earned (float), gpa (float)
  */
@@ -67,7 +67,14 @@ table { border-collapse: collapse; }
 .uni { font-size: 13px; font-weight: bold; margin: 0 0 5px 0; }
 .addr { font-size: 9px; line-height: 1.5; margin: 0; }
 .ttl { font-size: 10px; line-height: 1.5; margin: 8px 0 0 0; }
-.vcode { font-family: DejaVu Sans Mono, monospace; font-size: 7px; line-height: 1.3; margin-top: 3px; text-align: center; }
+.vcode {
+    font-family: DejaVu Sans Mono, monospace;
+    font-size: 5.5px;
+    line-height: 1.25;
+    margin-top: 3px;
+    text-align: center;
+    white-space: nowrap;
+}
 
 .grade { width: 100%; font-size: 8px; }
 .grade th, .grade td { border: 1px solid #000; padding: 2px 4px; vertical-align: top; line-height: 1.5; }
@@ -91,13 +98,20 @@ table { border-collapse: collapse; }
     {
         $e = 'slipPdfE';
 
-        // QR + verification code (falls back to the logo)
-        $vcode = trim((string) ($d['vcode'] ?? ''));
-        $qrCell = '';
+        // QR + single-line verification code (falls back to the logo)
+        $vcode     = trim((string) ($d['vcode'] ?? ''));
+        $verifyUrl = trim((string) ($d['verifyUrl'] ?? ''));
+        $qrCell    = '';
+
         if (!empty($d['qrSrc'])) {
             $qrCell = '<img src="' . $e($d['qrSrc']) . '" style="width:90px; height:90px;" />';
             if ($vcode !== '') {
-                $qrCell .= '<div class="vcode">' . implode('<br/>', array_map($e, str_split($vcode, 13))) . '</div>';
+                $codeText = $e($vcode);
+                $qrCell .= '<div class="vcode">'
+                    . ($verifyUrl !== ''
+                        ? '<a href="' . $e($verifyUrl) . '" style="color:#111; text-decoration:none;">' . $codeText . '</a>'
+                        : $codeText)
+                    . '</div>';
             }
         } elseif (!empty($d['logoSrc'])) {
             $qrCell = '<img src="' . $e($d['logoSrc']) . '" style="width:90px;" />';
@@ -143,7 +157,7 @@ table { border-collapse: collapse; }
 <div class="slip' . ($pageBreakAfter ? ' brk' : '') . '">
     <table class="head">
         <tr>
-            <td style="width:46%;">
+            <td style="width:41%;">
                 <div class="uni">HIBMAT UNIVERSITY INSTITUTE OF BUEA</div>
                 <p class="addr">
                     P.O Box 77, BOKOKO, BUEA<br/>
@@ -156,7 +170,7 @@ table { border-collapse: collapse; }
                     ' . $e($d['semesterword']) . '
                 </p>
             </td>
-            <td style="width:17%; text-align:center; vertical-align:middle;">' . $qrCell . '</td>
+            <td style="width:22%; text-align:center; vertical-align:middle;">' . $qrCell . '</td>
             <td style="width:37%;">
                 <table class="grade">
                     <tr><th colspan="3">GRADE SYSTEM</th></tr>

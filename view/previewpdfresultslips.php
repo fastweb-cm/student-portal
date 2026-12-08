@@ -207,10 +207,9 @@ foreach ($students as $stu) {
             'issued_by_type'    => 'admin',
             'issued_by_id'      => $adminId,
         ]);
-        $vcode = (string) ($issued['verification_code'] ?? '');
-        if ($vcode !== '') {
-            $qrSrc = generateQrCodePngBase64($vcode, 128);
-        }
+        $vcode     = (string) ($issued['verification_code'] ?? '');
+        $verifyUrl = $vcode !== '' ? buildSlipVerificationUrl($vcode) : '';
+        $qrSrc     = $verifyUrl !== '' ? generateQrCodePngBase64($verifyUrl, 160) : null;
     } catch (Throwable $ex) {
         $qrSrc = null;
     }
@@ -227,6 +226,7 @@ foreach ($students as $stu) {
         'logoSrc'      => $logoSrc,
         'qrSrc'        => $qrSrc,
         'vcode'        => $vcode,
+        'verifyUrl'   => $verifyUrl,
         'caOn'         => $caOn,
         'examOn'       => 100.0 - $caOn,
         'rows'         => $rows,

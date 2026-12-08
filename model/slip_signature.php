@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
+
 if (!function_exists('slipHmacConfig')) {
     /**
      * @return array<string, mixed>
@@ -480,56 +483,31 @@ if (!function_exists('slipQrBuildMatrix')) {
 }
 
 if (!function_exists('generateQrCodePngBase64')) {
-    function generateQrCodePngBase64(string $text, int $targetPx = 120): ?string
+    function generateQrCodePngBase64(string $text, int $targetPx = 160): ?string
     {
-        if (!function_exists('imagecreate') || !function_exists('imagepng')) {
+        $cleanText = trim($text);
+        if ($cleanText === '' || !class_exists(QRCode::class)) {
             return null;
         }
 
-        $qr = slipQrBuildMatrix($text);
-        if (!$qr) {
+        $options = new QROptions([
+            'outputType' => QRCode::OUTPUT_IMAGE_PNG,
+            'eccLevel'   => QRCode::ECC_M,
+            'scale'      => max(4, (int) floor($targetPx / 33)),
+            'quietzoneSize' => 4,
+            'imageTransparent' => false,
+        ]);
+
+        $rawPng = (new QRCode($options))->render($cleanText);
+        if (!is_string($rawPng) || $rawPng === '') {
             return null;
         }
 
-        $quietZone = 2;
-        $size = (int) $qr['size'];
-        $gridSize = $size + ($quietZone * 2);
-        $scale = max(3, (int) floor($targetPx / max(1, $gridSize)));
-        $imgSize = $gridSize * $scale;
-
-        $img = @imagecreate($imgSize, $imgSize);
-        if (!$img) {
-            return null;
+        // Some versions return a raw PNG string; others return a data URI
+        if (str_starts_with($rawPng, 'data:image/')) {
+            return $rawPng;
         }
 
-        $white = imagecolorallocate($img, 255, 255, 255);
-        $black = imagecolorallocate($img, 15, 23, 42);
-        imagefill($img, 0, 0, $white);
-
-        /** @var array<int, array<int, bool>> $modules */
-        $modules = $qr['modules'];
-
-        for ($r = 0; $r < $size; $r++) {
-            for ($c = 0; $c < $size; $c++) {
-                if (!empty($modules[$r][$c])) {
-                    $x1 = ($c + $quietZone) * $scale;
-                    $y1 = ($r + $quietZone) * $scale;
-                    $x2 = $x1 + $scale - 1;
-                    $y2 = $y1 + $scale - 1;
-                    imagefilledrectangle($img, $x1, $y1, $x2, $y2, $black);
-                }
-            }
-        }
-
-        ob_start();
-        imagepng($img);
-        $png = (string) ob_get_clean();
-        imagedestroy($img);
-
-        if ($png === '') {
-            return null;
-        }
-
-        return 'data:image/png;base64,' . base64_encode($png);
+        return 'data:image/png;base64,' . base64_encode($rawPng);
     }
 }
