@@ -18,6 +18,13 @@ if ($_POST) {
     $_SESSION['ses_school'] = $school;
     $_SESSION['ses_department'] = $department;
     $_SESSION['ses_program'] = $program;
+
+    if (isset($_POST['acadyear']) && trim((string) $_POST['acadyear']) !== '') {
+        $_SESSION['ses_acadyear'] = trim((string) $_POST['acadyear']);
+    }
+    if (isset($_POST['semester']) && is_numeric((string) $_POST['semester']) && (int) $_POST['semester'] > 0) {
+        $_SESSION['ses_semester'] = (int) $_POST['semester'];
+    }
     $num = @$_POST['num'];
     $_SESSION['ses_num'] = $num;
 

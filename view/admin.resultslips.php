@@ -86,16 +86,21 @@ if ($defaultSemester > 0 && !in_array($defaultSemester, $availableSemesters, tru
     sort($availableSemesters);
 }
 
-$acadyear = isset($_GET['ay']) && trim((string) $_GET['ay']) !== ''
-    ? trim((string) $_GET['ay'])
-    : (!empty($_POST['acadyear']) && trim((string) $_POST['acadyear']) !== ''
-        ? trim((string) $_POST['acadyear'])
-        : (!empty($_SESSION['ses_acadyear']) ? trim((string) $_SESSION['ses_acadyear']) : $defaultAcadyear));
+if (isset($_GET['ay']) && trim((string) $_GET['ay']) !== '') {
+    $_SESSION['ses_acadyear'] = trim((string) $_GET['ay']);
+}
+if (isset($_GET['s']) && is_numeric((string) $_GET['s']) && (int) $_GET['s'] > 0) {
+    $_SESSION['ses_semester'] = (int) $_GET['s'];
+}
 
-$semester = (isset($_GET['s']) && is_numeric((string) $_GET['s']) && (int) $_GET['s'] > 0)
-    ? (int) $_GET['s']
-    : ((isset($_POST['semester']) && is_numeric((string) $_POST['semester']) && (int) $_POST['semester'] > 0)
-        ? (int) $_POST['semester']
+$acadyear = !empty($_POST['acadyear']) && trim((string) $_POST['acadyear']) !== ''
+    ? trim((string) $_POST['acadyear'])
+    : (!empty($_SESSION['ses_acadyear']) ? trim((string) $_SESSION['ses_acadyear']) : $defaultAcadyear);
+
+$semester = (isset($_POST['semester']) && is_numeric((string) $_POST['semester']) && (int) $_POST['semester'] > 0)
+    ? (int) $_POST['semester']
+    : ((isset($_SESSION['ses_semester']) && is_numeric((string) $_SESSION['ses_semester']) && (int) $_SESSION['ses_semester'] > 0)
+        ? (int) $_SESSION['ses_semester']
         : $defaultSemester);
 
 $semesterword = match ($semester) {
