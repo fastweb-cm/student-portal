@@ -264,7 +264,7 @@ while ($stu = $result->fetch_object()) {
             'creditvalue' => $cv,
             'grade'       => $gr['grade'],
         ];
-        $rows[] = [$code, $info['title'], (string) ($m['coursetype'] ?? ''), $cv, $ca, $exam, $total, $gr['grade']];
+        $rows[] = [$code, $info['title'], (string) ($m['coursetype'] ?? ''), $cv, $ca, $exam, $total, $gr['grade'], $cv * $gr['creditscale']];
     }
 
     $count = count($rows);
@@ -327,6 +327,8 @@ while ($stu = $result->fetch_object()) {
         'rows'         => $rows,
         'count'        => $count,
         'passed'       => $passed,
+        'attempted'    => $attempted,
+        'earned'       => $earned,
         'gpa'          => $gpa,
     ];
 }

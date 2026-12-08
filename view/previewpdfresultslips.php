@@ -206,7 +206,7 @@ foreach ($students as $stu) {
             'creditvalue' => $cv,
             'grade'       => $gr['grade'],
         ];
-        $rows[] = [$code, $info['title'], (string) ($m['coursetype'] ?? ''), $cv, $ca, $exam, $total, $gr['grade']];
+        $rows[] = [$code, $info['title'], (string) ($m['coursetype'] ?? ''), $cv, $ca, $exam, $total, $gr['grade'], $cv * $gr['creditscale']];
     }
 
     $count = count($rows);
@@ -256,6 +256,8 @@ foreach ($students as $stu) {
         'rows'         => $rows,
         'count'        => $count,
         'passed'       => $passed,
+        'attempted'    => $attempted,
+        'earned'       => $earned,
         'gpa'          => $gpa,
     ];
 }

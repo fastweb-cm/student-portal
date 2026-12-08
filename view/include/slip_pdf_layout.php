@@ -9,8 +9,8 @@
  *   programme, acadyear, semesterword, fullnames, mat, gender, option,
  *   tel (string|null), logoSrc (string), qrSrc (string|null), vcode (string),
  *   caOn (float), examOn (float),
- *   rows  => list of [code, title, type, cv(float), ca(float), exam(float), total(float), grade]
- *   count (int), passed (int), gpa (float)
+ *   rows  => list of [code, title, type, cv(float), ca(float), exam(float), total(float), grade, creditEarned(float)]
+ *   count (int), passed (int), attempted (float), earned (float), gpa (float)
  */
 
 if (!function_exists('slipPdfCss')) {
@@ -54,7 +54,8 @@ table { border-collapse: collapse; }
 .marks td { border: 1px solid #000; padding: 4px; font-size: 9px; }
 .marks td.sum-l { text-align: right; }
 .marks td.sum-r { text-align: left; font-weight: bold; }
-.gen { text-align: right; font-size: 8px; margin-top: 8px; }
+.legend { font-size: 8px; color: #444; margin-top: 4px; }
+.gen { text-align: right; font-size: 8px; margin-top: 6px; }
 ';
     }
 
@@ -86,6 +87,7 @@ table { border-collapse: collapse; }
             <td align="right">' . number_format((float) $r[5], 1) . '</td>
             <td align="right">' . number_format((float) $r[6], 1) . '</td>
             <td align="center">' . $e($r[7]) . '</td>
+            <td align="center">' . $e(slipPdfFmt((float) ($r[8] ?? 0))) . '</td>
         </tr>';
         }
 
@@ -154,29 +156,39 @@ table { border-collapse: collapse; }
 
     <table class="marks">
         <tr>
-            <th style="width:13%; text-align:left;">Course Code</th>
-            <th style="width:33%; text-align:left;">Course Title</th>
-            <th style="width:8%;">Type</th>
-            <th style="width:7%;">CV</th>
+            <th style="width:12%; text-align:left;">Course Code</th>
+            <th style="width:29%; text-align:left;">Course Title</th>
+            <th style="width:7%;">Type</th>
+            <th style="width:6%;">CV</th>
             <th style="width:10%; text-align:right;">CA /' . $e(slipPdfFmt((float) $d['caOn'])) . '</th>
             <th style="width:11%; text-align:right;">Exam /' . $e(slipPdfFmt((float) $d['examOn'])) . '</th>
-            <th style="width:9%; text-align:right;">Total</th>
-            <th style="width:9%;">Grade</th>
+            <th style="width:8%; text-align:right;">Total</th>
+            <th style="width:8%;">Grade</th>
+            <th style="width:9%;">CE</th>
         </tr>
         ' . $rowsHtml . '
         <tr>
-            <td colspan="4" class="sum-l" style="border-top:2px solid #000;">Number of Courses Registered:</td>
+            <td colspan="5" class="sum-l" style="border-top:2px solid #000;">Number of Courses Registered:</td>
             <td colspan="4" class="sum-r" style="border-top:2px solid #000;">' . (int) $d['count'] . '</td>
         </tr>
         <tr>
-            <td colspan="4" class="sum-l">Number of Courses Passed:</td>
+            <td colspan="5" class="sum-l">Number of Courses Passed:</td>
             <td colspan="4" class="sum-r">' . (int) $d['passed'] . '</td>
         </tr>
         <tr>
-            <td colspan="4" class="sum-l"><b>GPA:</b></td>
-            <td colspan="4" class="sum-r">' . number_format((float) $d['gpa'], 2) . '</td>
+            <td colspan="5" class="sum-l">Total Credits Attempted:</td>
+            <td colspan="4" class="sum-r">' . $e(slipPdfFmt((float) ($d['attempted'] ?? 0))) . '</td>
+        </tr>
+        <tr>
+            <td colspan="5" class="sum-l">Total Credits Earned:</td>
+            <td colspan="4" class="sum-r">' . $e(slipPdfFmt((float) ($d['earned'] ?? 0))) . '</td>
+        </tr>
+        <tr>
+            <td colspan="5" class="sum-l"><b>GPA:</b></td>
+            <td colspan="4" class="sum-r">' . number_format((float) $d['gpa'], 2) . ' <span class="text-muted">(out of</span> 4.00)</td>
         </tr>
     </table>
+    <div class="legend">CV = Credit Value &nbsp;&nbsp; CE = Credit Earned</div>
     <div class="gen">Generated On: ' . date('Y/m/d H:i:s') . '</div>
 </div>';
     }
