@@ -69,14 +69,7 @@ $students = [];
 $matParam = trim((string) ($_GET['mat'] ?? ''));
 
 if ($matParam !== '') {
-    $st = $link->prepare('SELECT * FROM tbl_uploadstudents WHERE matriculationno = ?');
-    $st->bind_param('s', $matParam);
-    $st->execute();
-    $rs = $st->get_result();
-    while ($row = $rs->fetch_assoc()) {
-        $students[] = $row;
-    }
-    $st->close();
+    $students = slipDbRows($link, "SELECT * FROM tbl_uploadstudents WHERE matriculationno = '" . slipDbEsc($link, $matParam) . "'");
 } elseif ($previewSql !== '') {
     $rs = $link->query($previewSql);
     if ($rs instanceof mysqli_result) {
@@ -90,22 +83,15 @@ if ($matParam !== '') {
 $studentsSource = $matParam !== '' ? 'mat param' : ($previewSql !== '' ? 'previewsql' : 'none');
 if (!$students) {
     $studentsSource = 'fallback (all students with marks in term)';
-    $semStrFb = (string) $semester;
-    $st = $link->prepare(
-        'SELECT s.* FROM tbl_uploadstudents s
+    $students = slipDbRows(
+        $link,
+        "SELECT s.* FROM tbl_uploadstudents s
          WHERE s.matriculationno IN (
              SELECT DISTINCT m.matnum FROM tbl_uploadmarks m
-             WHERE m.semester = ? AND m.acadyear = ?
+             WHERE m.semester = '" . slipDbEsc($link, $semester) . "' AND m.acadyear = '" . slipDbEsc($link, $acadyear) . "'
          )
-         ORDER BY s.matriculationno'
+         ORDER BY s.matriculationno"
     );
-    $st->bind_param('ss', $semStrFb, $acadyear);
-    $st->execute();
-    $rs = $st->get_result();
-    while ($row = $rs->fetch_assoc()) {
-        $students[] = $row;
-    }
-    $st->close();
 }
 
 // ---- Helpers --------------------------------------------------------------
@@ -116,11 +102,7 @@ $lookupCourse = static function (string $code) use ($link, &$courseCache): array
     }
     $out = ['title' => '', 'cv' => 6.0];
     if ($code !== '') {
-        $st = $link->prepare('SELECT ctitle, creditvalue FROM lkup_coursetitle WHERE ccode = ? LIMIT 1');
-        $st->bind_param('s', $code);
-        $st->execute();
-        $row = $st->get_result()->fetch_assoc();
-        $st->close();
+        $row = slipDbRow($link, "SELECT ctitle, creditvalue FROM lkup_coursetitle WHERE ccode = '" . slipDbEsc($link, $code) . "' LIMIT 1");
         if ($row) {
             $out['title'] = strtoupper((string) ($row['ctitle'] ?? ''));
             if (is_numeric($row['creditvalue'] ?? null) && (float) $row['creditvalue'] > 0) {
@@ -132,11 +114,7 @@ $lookupCourse = static function (string $code) use ($link, &$courseCache): array
 };
 
 $lookupTel = static function (string $mat) use ($link): string {
-    $st = $link->prepare('SELECT tel FROM tbl_studentcredentials WHERE LOWER(matnum) = LOWER(?) LIMIT 1');
-    $st->bind_param('s', $mat);
-    $st->execute();
-    $row = $st->get_result()->fetch_assoc();
-    $st->close();
+    $row = slipDbRow($link, "SELECT tel FROM tbl_studentcredentials WHERE LOWER(matnum) = LOWER('" . slipDbEsc($link, $mat) . "') LIMIT 1");
     return trim((string) ($row['tel'] ?? ''));
 };
 
@@ -155,12 +133,10 @@ foreach ($students as $stu) {
     $department = (string) ($stu['department'] ?? '');
     $faculty    = (string) ($stu['faculty'] ?? '');
 
-    $st = $link->prepare('SELECT * FROM tbl_uploadmarks WHERE matnum = ? AND semester = ? AND acadyear = ? ORDER BY coursecode');
-    $semStr = (string) $semester;
-    $st->bind_param('sss', $mat, $semStr, $acadyear);
-    $st->execute();
-    $marks = $st->get_result()->fetch_all(MYSQLI_ASSOC);
-    $st->close();
+    $marks = slipDbRows(
+        $link,
+        "SELECT * FROM tbl_uploadmarks WHERE matnum = '" . slipDbEsc($link, $mat) . "' AND semester = '" . slipDbEsc($link, $semester) . "' AND acadyear = '" . slipDbEsc($link, $acadyear) . "' ORDER BY coursecode"
+    );
 
     if (!$marks) {
         continue;

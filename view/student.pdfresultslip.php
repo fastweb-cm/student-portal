@@ -152,11 +152,7 @@ $lookupCourse = static function (string $code) use ($link, &$courseCache): array
     }
     $out = ['title' => '', 'cv' => 6.0];
     if ($code !== '') {
-        $st = $link->prepare('SELECT ctitle, creditvalue FROM lkup_coursetitle WHERE ccode = ? LIMIT 1');
-        $st->bind_param('s', $code);
-        $st->execute();
-        $row = $st->get_result()->fetch_assoc();
-        $st->close();
+        $row = slipDbRow($link, "SELECT ctitle, creditvalue FROM lkup_coursetitle WHERE ccode = '" . slipDbEsc($link, $code) . "' LIMIT 1");
         if ($row) {
             $out['title'] = strtoupper((string) ($row['ctitle'] ?? ''));
             if (is_numeric($row['creditvalue'] ?? null) && (float) $row['creditvalue'] > 0) {
@@ -217,12 +213,10 @@ while ($stu = $result->fetch_object()) {
         continue;
     }
 
-    $st = $link->prepare('SELECT * FROM tbl_uploadmarks WHERE matnum = ? AND semester = ? AND acadyear = ? ORDER BY coursecode');
-    $semStr = (string) $semester;
-    $st->bind_param('sss', $matriculationno, $semStr, $acadyear);
-    $st->execute();
-    $marks = $st->get_result()->fetch_all(MYSQLI_ASSOC);
-    $st->close();
+    $marks = slipDbRows(
+        $link,
+        "SELECT * FROM tbl_uploadmarks WHERE matnum = '" . slipDbEsc($link, $matriculationno) . "' AND semester = '" . slipDbEsc($link, $semester) . "' AND acadyear = '" . slipDbEsc($link, $acadyear) . "' ORDER BY coursecode"
+    );
 
     $caOn = 30.0;
     foreach ($marks as $m) {
@@ -302,11 +296,7 @@ while ($stu = $result->fetch_object()) {
     // TEL: session first, then credentials table
     $studentTel = trim((string) ($_SESSION['auth']['tel'] ?? ''));
     if ($studentTel === '') {
-        $stt = $link->prepare('SELECT tel FROM tbl_studentcredentials WHERE LOWER(matnum) = LOWER(?) LIMIT 1');
-        $stt->bind_param('s', $matriculationno);
-        $stt->execute();
-        $rt = $stt->get_result()->fetch_assoc();
-        $stt->close();
+        $rt = slipDbRow($link, "SELECT tel FROM tbl_studentcredentials WHERE LOWER(matnum) = LOWER('" . slipDbEsc($link, $matriculationno) . "') LIMIT 1");
         $studentTel = trim((string) ($rt['tel'] ?? ''));
     }
 

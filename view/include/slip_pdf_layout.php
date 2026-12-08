@@ -25,6 +25,34 @@ if (!function_exists('slipPdfCss')) {
         return fmod($n, 1.0) === 0.0 ? (string) (int) $n : (string) $n;
     }
 
+    /**
+     * mysqlnd-free DB helpers (no get_result / fetch_all / prepared statements).
+     * Values are escaped with real_escape_string and queries run with ->query().
+     */
+    function slipDbEsc(mysqli $link, $v): string
+    {
+        return $link->real_escape_string((string) ($v ?? ''));
+    }
+
+    function slipDbRows(mysqli $link, string $sql): array
+    {
+        $out = [];
+        $rs = @$link->query($sql);
+        if ($rs instanceof mysqli_result) {
+            while ($row = $rs->fetch_assoc()) {
+                $out[] = $row;
+            }
+            $rs->free();
+        }
+        return $out;
+    }
+
+    function slipDbRow(mysqli $link, string $sql): ?array
+    {
+        $rows = slipDbRows($link, $sql);
+        return $rows[0] ?? null;
+    }
+
     function slipPdfCss(): string
     {
         return '
@@ -185,7 +213,7 @@ table { border-collapse: collapse; }
         </tr>
         <tr>
             <td colspan="5" class="sum-l"><b>GPA:</b></td>
-            <td colspan="4" class="sum-r">' . number_format((float) $d['gpa'], 2) . ' <span class="text-muted">(out of</span> 4.00)</td>
+            <td colspan="4" class="sum-r">' . number_format((float) $d['gpa'], 2) . ' <span class="small">/ 4.00</span></td>
         </tr>
     </table>
     <div class="legend">CV = Credit Value &nbsp;&nbsp; CE = Credit Earned</div>
