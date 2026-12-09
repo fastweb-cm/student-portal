@@ -158,17 +158,12 @@ table { border-collapse: collapse; }
     <table class="head">
         <tr>
             <td style="width:41%;">
-                <div class="uni">HIBMAT UNIVERSITY INSTITUTE OF BUEA</div>
-                <p class="addr">
-                    P.O Box 77, BOKOKO, BUEA<br/>
-                    TEL: (237) 3332 24 75 / 3332 25 58<br/>
-                    FAX: 3332 25 66
-                </p>
-                <p class="ttl">
-                    <b>RESULT SLIP FOR ' . $e(strip_tags((string) $d['programme'])) . '</b><br/>
+                <div class="uni">HIBMAT UNIVERSITY INSTITUTE OF BUEA (HUIB)</div>
+                <p class="ttl"><b>
+                    RESULT SLIP FOR ' . $e(strip_tags((string) $d['programme'])) . '<br/>
                     ACADEMIC YEAR ' . $e($d['acadyear']) . '<br/>
                     ' . $e($d['semesterword']) . '
-                </p>
+                </b></p>
             </td>
             <td style="width:22%; text-align:center; vertical-align:middle;">' . $qrCell . '</td>
             <td style="width:37%;">

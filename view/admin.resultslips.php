@@ -241,6 +241,137 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     }
 
+    /* Mobile-only summary block (hidden on larger screens) */
+    .slip-summary-mobile {
+        display: none;
+    }
+
+    /* ===== Phones only (< 576px): tablet/desktop layouts are untouched ===== */
+    @media (max-width: 575.98px) {
+        .slip-card {
+            padding: 0.75rem !important;
+            border-radius: 0.4rem;
+            overflow-wrap: anywhere;
+        }
+
+        .slip-card h4 {
+            font-size: 1.05rem;
+            line-height: 1.3;
+        }
+
+        /* Floating PDF button: smaller, clear of the screen edge */
+        .pdf-float-btn {
+            bottom: 14px;
+            right: 14px;
+            padding: 0.45rem 0.9rem !important;
+            font-size: 0.85rem;
+        }
+
+        /* Grade system table: full width, no sideways scrolling */
+        .slip-grade-col .table-responsive {
+            overflow-x: visible;
+        }
+
+        .slip-grade-col table {
+            width: 100%;
+            font-size: 0.72rem !important;
+        }
+
+        /* Marks table -> one card per course */
+        .slip-marks-wrap {
+            overflow-x: visible;
+        }
+
+        .slip-marks-table,
+        .slip-marks-table tbody {
+            display: block;
+            width: 100%;
+            border: 0;
+        }
+
+        .slip-marks-table thead,
+        .slip-marks-table tfoot {
+            display: none;
+        }
+
+        .slip-marks-table tbody tr {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            border: 1px solid #dee2e6;
+            border-radius: 0.4rem;
+            margin-bottom: 0.65rem;
+            overflow: hidden;
+            background: #fff !important;
+        }
+
+        .slip-marks-table tbody td {
+            display: block;
+            border: 0 !important;
+            border-top: 1px solid #f0f0f0 !important;
+            padding: 0.4rem 0.65rem;
+            text-align: left !important;
+            min-width: 0;
+        }
+
+        .slip-marks-table tbody td::before {
+            content: attr(data-label);
+            display: block;
+            font-size: 0.62rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+            color: #6c757d;
+            margin-bottom: 1px;
+        }
+
+        .slip-marks-table tbody td.slip-c-code {
+            grid-column: 1 / -1;
+            background: #f4f5f7;
+            font-weight: 700;
+            border-top: 0 !important;
+        }
+
+        .slip-marks-table tbody td.slip-c-title {
+            grid-column: 1 / -1;
+            font-size: 0.85rem;
+        }
+
+        .slip-marks-table tbody td.slip-c-code::before,
+        .slip-marks-table tbody td.slip-c-title::before {
+            display: none;
+        }
+
+        .slip-marks-table tbody td[data-label="Total"],
+        .slip-marks-table tbody td[data-label="Grade"] {
+            font-weight: 700;
+        }
+
+        /* Totals + GPA (replaces the table footer on phones) */
+        .slip-summary-mobile {
+            display: block;
+            border: 1px solid #dee2e6;
+            border-radius: 0.4rem;
+            background: #f8f9fa;
+            padding: 0.25rem 0.75rem;
+            margin-top: 0.25rem;
+        }
+
+        .slip-summary-mobile .slip-sum-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 0.75rem;
+            padding: 0.4rem 0;
+            font-size: 0.8rem;
+            border-bottom: 1px solid #e9ecef;
+        }
+
+        .slip-summary-mobile .slip-sum-row:last-child {
+            border-bottom: 0;
+            font-size: 0.95rem;
+        }
+    }
+
     @media print {
         .no-print,
         .pdf-float-btn,
@@ -546,11 +677,7 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
             </div>
             <div class="row align-items-start mb-3">
                 <div class="col-md-7 col-12 mb-3 mb-md-0">
-                    <h4 class="mb-1 font-weight-bold">HIBMAT UNIVERSITY INSTITUTE OF BUEA</h4>
-                    <p class="text-muted small mb-2">
-                        P.O Box 77, BOKOKO, BUEA<br>
-                        TEL: (237) 3332 24 75 / 3332 25 58 &bull; FAX: 3332 25 66
-                    </p>
+                    <h4 class="mb-1 font-weight-bold">HIBMAT UNIVERSITY INSTITUTE OF BUEA (HUIB)</h4>
                     <div class="small">
                         <div><strong>RESULT SLIP FOR <?= $e(strip_tags($programme)) ?></strong></div>
                         <div>ACADEMIC YEAR <?= $e($acadyear) ?></div>
@@ -558,7 +685,7 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
                     </div>
                 </div>
 
-                <div class="col-md-2 col-6 text-center mb-3 mb-md-0">
+                <div class="col-md-2 col-sm-6 col-12 text-center mb-3 mb-md-0">
                     <?php if ($qrImgSrc): ?>
                         <img src="<?= $e($qrImgSrc) ?>" alt="Slip QR Code" class="img-fluid" style="max-width: 92px; height: auto;">
                     <?php else: ?>
@@ -566,7 +693,7 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
                     <?php endif; ?>
                 </div>
 
-                <div class="col-md-3 col-6">
+                <div class="col-md-3 col-sm-6 col-12 slip-grade-col">
                     <div class="table-responsive">
                         <table class="table table-bordered table-sm mb-0" style="font-size: 0.75rem;">
                             <thead class="thead-light">
@@ -608,8 +735,8 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-bordered table-striped table-sm mb-0">
+            <div class="table-responsive slip-marks-wrap">
+                <table class="table table-bordered table-striped table-sm mb-0 slip-marks-table">
                     <thead class="thead-light">
                         <tr>
                             <th>Course Code</th>
@@ -698,17 +825,17 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
                             $totalcreditearned += $earned;
                             ?>
                             <tr>
-                                <td><?= $e($coursecode) ?></td>
-                                <td><?= $e($coursetitle) ?></td>
-                                <td class="text-center"><?= $e($coursetype) ?></td>
-                                <td class="text-center"><?= $creditvalue ?></td>
-                                <td class="text-right"><?= number_format($ca, 2) ?></td>
-                                <td class="text-right"><?= number_format($exam, 2) ?></td>
-                                <td class="text-right"><?= number_format($total, 2) ?></td>
-                                <td class="text-center"><?= $e($grade) ?></td>
-                                <td class="text-center"><?= number_format($gradept, 1) ?></td>
-                                <td class="text-center"><?= $earned ?></td>
-                                <td class="text-right"><?= number_format($points, 2) ?></td>
+                                <td class="slip-c-code" data-label="Course Code"><?= $e($coursecode) ?></td>
+                                <td class="slip-c-title" data-label="Course Title"><?= $e($coursetitle) ?></td>
+                                <td class="text-center" data-label="Type"><?= $e($coursetype) ?></td>
+                                <td class="text-center" data-label="Credit Value"><?= $creditvalue ?></td>
+                                <td class="text-right" data-label="CA"><?= number_format($ca, 2) ?></td>
+                                <td class="text-right" data-label="Exam"><?= number_format($exam, 2) ?></td>
+                                <td class="text-right" data-label="Total"><?= number_format($total, 2) ?></td>
+                                <td class="text-center" data-label="Grade"><?= $e($grade) ?></td>
+                                <td class="text-center" data-label="Grade Point"><?= number_format($gradept, 1) ?></td>
+                                <td class="text-center" data-label="Credit Earned"><?= $earned ?></td>
+                                <td class="text-right" data-label="Points"><?= number_format($points, 2) ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -732,6 +859,13 @@ $pdfPreviewUrl = 'view/previewpdfresultslips.php?s=' . (int) $semester . '&ay=' 
                         </tr>
                     </tfoot>
                 </table>
+
+                <!-- Phones only: totals + GPA (the table footer is hidden on small screens) -->
+                <div class="slip-summary-mobile">
+                    <div class="slip-sum-row"><span>Total Credits Attempted</span><strong><?= $totalcreditattempted ?></strong></div>
+                    <div class="slip-sum-row"><span>Total Credits Earned</span><strong><?= $totalcreditearned ?></strong></div>
+                    <div class="slip-sum-row"><span class="font-weight-bold">Semester GPA</span><strong><?= number_format($gpa, 2) ?> <span class="font-weight-normal small">/ 4.0</span></strong></div>
+                </div>
             </div>
         </div>
 

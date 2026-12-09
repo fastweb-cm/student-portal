@@ -100,6 +100,175 @@ $semesterLabels = [
 
 $routeM = $e((string) ($_GET['m'] ?? 'resultslips'));
 ?>
+<style>
+    /* ===== Phones only (< 576px): tablet/desktop layouts are untouched ===== */
+    @media (max-width: 575.98px) {
+        section.resultslip .card-dashboard .table-responsive {
+            overflow-x: visible;
+        }
+
+        /* Floating PDF button: pill in the bottom corner instead of mid-screen */
+        .slip-pdf-btn {
+            bottom: 14px !important;
+            right: 14px !important;
+            border-radius: 999px !important;
+            padding: 0.5rem 1rem !important;
+            font-size: 0.85rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Header: university block, QR, grade system -> stacked */
+        .slip-head,
+        .slip-head > tbody,
+        .slip-head > tbody > tr,
+        .slip-head > tbody > tr > td {
+            display: block;
+            width: 100% !important;
+        }
+
+        .slip-head > tbody > tr > td:empty {
+            display: none;
+        }
+
+        .slip-head h3 {
+            font-size: 1.05rem;
+            line-height: 1.3;
+        }
+
+        .slip-head > tbody > tr > td:nth-child(3) {
+            text-align: center;
+            padding: 0.85rem 0;
+        }
+
+        .slip-grade {
+            width: 100%;
+            font-size: 0.72rem !important;
+        }
+
+        /* Student details */
+        .slip-info,
+        .slip-info > tbody {
+            display: block;
+            width: 100%;
+        }
+
+        .slip-info > tbody > tr {
+            display: flex;
+            flex-wrap: wrap;
+        }
+
+        .slip-info > tbody > tr > td {
+            display: block;
+            width: 100% !important;
+            white-space: normal !important;
+        }
+
+        .slip-info > tbody > tr:nth-child(2) > td:nth-child(1),
+        .slip-info > tbody > tr:nth-child(2) > td:nth-child(2) {
+            width: 50% !important;
+        }
+
+        /* Marks table -> one card per course */
+        .slip-marks-table,
+        .slip-marks-table tbody {
+            display: block;
+            width: 100%;
+            border: 0 !important;
+        }
+
+        .slip-marks-table thead {
+            display: none;
+        }
+
+        .slip-marks-table tbody tr {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            border: 1px solid #dee2e6;
+            border-radius: 0.4rem;
+            margin-bottom: 0.65rem;
+            overflow: hidden;
+            background: #fff;
+        }
+
+        .slip-marks-table tbody td {
+            display: block;
+            border: 0 !important;
+            border-top: 1px solid #f0f0f0 !important;
+            padding: 0.4rem 0.6rem !important;
+            text-align: left !important;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .slip-marks-table tbody td::before {
+            content: attr(data-label);
+            display: block;
+            font-size: 0.62rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+            color: #6c757d;
+            margin-bottom: 1px;
+        }
+
+        .slip-marks-table tbody td.slip-c-code {
+            grid-column: 1 / -1;
+            background: #f4f5f7;
+            font-weight: 700;
+            border-top: 0 !important;
+        }
+
+        .slip-marks-table tbody td.slip-c-title {
+            grid-column: 1 / -1;
+            font-size: 0.85rem;
+        }
+
+        .slip-marks-table tbody td.slip-c-code::before,
+        .slip-marks-table tbody td.slip-c-title::before {
+            display: none;
+        }
+
+        .slip-marks-table tbody td[data-label="Total"],
+        .slip-marks-table tbody td[data-label="Grade"] {
+            font-weight: 700;
+        }
+
+        /* Totals + GPA footer as a summary card */
+        .slip-marks-table tfoot {
+            display: block;
+            border: 1px solid #dee2e6;
+            border-radius: 0.4rem;
+            background: #f8f9fa;
+        }
+
+        .slip-marks-table tfoot tr {
+            display: flex;
+        }
+
+        .slip-marks-table tfoot td {
+            display: block;
+            border: 0 !important;
+            padding: 0.6rem 0.75rem !important;
+            font-size: 0.85rem;
+        }
+
+        .slip-marks-table tfoot td:first-child {
+            flex: 1 1 auto;
+            text-align: right !important;
+            padding-right: 0.4rem !important;
+        }
+
+        .slip-marks-table tfoot td:nth-child(2) {
+            flex: 0 0 auto;
+            text-align: left !important;
+            min-width: 3rem;
+        }
+
+        .slip-marks-table tfoot td:empty {
+            display: none;
+        }
+    }
+</style>
 <section id="column-selectors" class="resultslip">
     <div class="row">
         <div class="col-12">
@@ -188,7 +357,7 @@ if ($numrows > 0) {
         if ($publishedCount === 0) {
             $pdfUrl = 'view/student.pdfresultslip.php?s=' . (int) $semester . '&ay=' . rawurlencode((string) $acadyear);
             echo '
-                <div style="position:fixed; bottom:50%; z-index:999; border-radius:10px 0px 0px 10px; right:5px; background:blue; color:white; padding:5px;">
+                <div class="slip-pdf-btn" style="position:fixed; bottom:50%; z-index:999; border-radius:10px 0px 0px 10px; right:5px; background:blue; color:white; padding:5px;">
                     <a title="Click to generate, view and print the PDF version of the displayed Slips" style="color:white;" target="_new" href="' . $e($pdfUrl) . '">Preview PDF</a>
                 </div>';
         }
@@ -290,14 +459,12 @@ if ($numrows > 0) {
             : '<img src="assets/img/huib-logo.png" alt="HUIB Logo" style="width:95px; height:auto; object-fit:contain;" />';
 
         echo '
-        <table border="0" width="98%" class="gradingframe" style="margin-bottom:8px;">
+        <table border="0" width="98%" class="gradingframe slip-head" style="margin-bottom:8px;">
             <tr>
                 <td width="2%"></td>
                 <td width="48%" valign="top">
-                    <h3 style="margin-bottom:4px;">HIBMAT UNIVERSITY INSTITUTE OF BUEA</h3>
+                    <h3 style="margin-bottom:4px;">HIBMAT UNIVERSITY INSTITUTE OF BUEA (HUIB)</h3>
                     <p style="margin-left:0; font-size:0.9em; line-height:1.45; margin-bottom:0;">
-                        P.O Box 77, BOKOKO, BUEA<br/>
-                        TEL: (237) 3332 24 75 / 3332 25 58 FAX: 3332 25 66<br/><br/>
                         <b>RESULT SLIP FOR ' . $e(strip_tags($programme)) . '</b><br/>
                         ACADEMIC YEAR ' . $e($acadyear) . '<br/>
                         ' . $e($semesterword) . '
@@ -307,7 +474,7 @@ if ($numrows > 0) {
                     ' . $qrCellHtml . '
                 </td>
                 <td align="right" width="36%" valign="top">
-                    <table style="border-collapse:collapse; font-size:0.8em;" border="1" cellpadding="3">
+                    <table class="slip-grade" style="border-collapse:collapse; font-size:0.8em;" border="1" cellpadding="3">
                         <tbody>
                             <tr>
                                 <th colspan="3">GRADE SYSTEM</th>
@@ -343,7 +510,7 @@ if ($numrows > 0) {
 
         echo '
         <hr style="margin:6px 0;"/>
-        <table border="0" width="100%" style="font-size:0.9em; line-height:1.45; margin-bottom:6px;">
+        <table border="0" width="100%" class="slip-info" style="font-size:0.9em; line-height:1.45; margin-bottom:6px;">
             <tr>
                 <td colspan="4"><strong>STUDENT\'S NAME:</strong> ' . $e($fullnames) . '</td>
             </tr>
@@ -357,7 +524,7 @@ if ($numrows > 0) {
         <hr style="margin:6px 0 10px 0;"/>';
 
         echo '
-        <table border="1" cellpadding="4" width="100%" style="border-collapse:collapse;">
+        <table border="1" cellpadding="4" width="100%" class="slip-marks-table" style="border-collapse:collapse;">
             <thead>
                 <tr>
                     <th align="left">Course Code</th>
@@ -448,14 +615,14 @@ if ($numrows > 0) {
 
             echo '
             <tr>
-                <td align="left">' . $e($coursecode) . '</td>
-                <td align="left">' . $e($coursetitle) . '</td>
-                <td align="center">' . $e($coursetype) . '</td>
-                <td align="center">' . $e((string) $creditvalue) . '</td>
-                <td align="right">' . number_format($ca, 1) . '</td>
-                <td align="right">' . number_format($exam, 1) . '</td>
-                <td align="right">' . number_format($total, 1) . '</td>
-                <td align="center">' . $e($grade) . '</td>
+                <td align="left" class="slip-c-code" data-label="Course Code">' . $e($coursecode) . '</td>
+                <td align="left" class="slip-c-title" data-label="Course Title">' . $e($coursetitle) . '</td>
+                <td align="center" data-label="Type">' . $e($coursetype) . '</td>
+                <td align="center" data-label="CV">' . $e((string) $creditvalue) . '</td>
+                <td align="right" data-label="CA /' . $e($caHeaderLabel) . '">' . number_format($ca, 1) . '</td>
+                <td align="right" data-label="Exam /' . $e($examHeaderLabel) . '">' . number_format($exam, 1) . '</td>
+                <td align="right" data-label="Total">' . number_format($total, 1) . '</td>
+                <td align="center" data-label="Grade">' . $e($grade) . '</td>
             </tr>';
         }
 
@@ -465,17 +632,17 @@ if ($numrows > 0) {
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="3" align="right">
+                    <td colspan="3" >
                         <strong>Number of Courses Registered:</strong><br/>
                         <strong>Number of Courses Passed:</strong><br/>
                         <strong>GPA:</strong>
                     </td>
-                    <td colspan="2" align="left">
+                    <td colspan="2" >
                         <b>' . $numcourses . '</b><br/>
                         <b>' . $passed . '</b><br/>
-                        <b>' . number_format($gpa, 2) . '</b>
+                        <b>' . number_format($gpa, 2) . ' out of 4.00</b>
                     </td>
-                    <td colspan="3" align="right"></td>
+                    <td colspan="3" ></td>
                 </tr>
             </tfoot>
         </table><br/><br/>';
