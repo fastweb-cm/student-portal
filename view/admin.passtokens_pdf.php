@@ -118,7 +118,7 @@ if ($stmtT) {
 $e = static fn ($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
 $portalUrl = 'https://portal.hibmat.cm';
 
-$perPage = 24; // 3 columns x 8 rows per A4 sheet
+$perPage = 33; // 3 columns x 11 rows per A4 sheet
 $pages = array_chunk($tokens, $perPage);
 $totalPages = max(1, count($pages));
 
@@ -147,7 +147,7 @@ $html = '<!DOCTYPE html>
     font-weight: bold;
     letter-spacing: 0.4px;
     padding: 3px 4px;
-    margin: 3px 0;
+    margin: 2px 0;
     background: #f5f7fa;
     border: 1px solid #cfd8e3;
     text-align: center;
